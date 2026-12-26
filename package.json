@@ -2,7 +2,7 @@
   "name": "mori-album",
   "version": "1.0.0",
   "private": true,
-  "description": "Mori Album — an unlimited private cloud photo album PWA on Cloudflare Workers + D1 + a private Telegram channel.",
+  "description": "iMoments (formerly Mori Album) — an unlimited private cloud photo album PWA on Cloudflare Workers + D1 + a private Telegram channel.",
   "license": "MIT",
   "author": "Mori (https://github.com/m0riii)",
   "type": "module",
