@@ -1,0 +1,1938 @@
+/* ==========================================================================
+   Mori Album — front-end (vanilla JS, no build step, no dependencies)
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var MAX_SIZE = 20 * 1024 * 1024; // Telegram Bot API getFile download limit
+  var PAGE_SIZE = 120;
+  var THEME_KEY = 'moriAlbumTheme';
+  var LANG_KEY = 'moriAlbumLang';
+  var LAYOUT_KEY = 'moriAlbumLayout';
+  var EMOJIS = ['📁', '📸', '🌄', '🧾', '💼', '🏡', '🖥️', '✈️', '🎉', '🍕', '🐾', '🎓', '💡', '🎵', '🚗', '🌱'];
+  var COLORS = ['#0ea5e9', '#38bdf8', '#10b981', '#14b8a6', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#84cc16', '#64748b'];
+
+  // -------------------------------------------------------------------------
+  // i18n
+  // -------------------------------------------------------------------------
+  var I18N = {
+    en: {
+      langToggle: 'Switch language',
+      themeToggle: 'Toggle light / dark theme',
+      brandSub: 'Private Cloud · Telegram + Cloudflare D1',
+      searchPlaceholder: 'Search photos, albums, tags…',
+      lock: 'Lock',
+      upload: 'Upload',
+      statusCloud: 'Telegram Cloud · Unlimited',
+      statusSynced: 'Synced · D1 Index',
+      library: 'LIBRARY',
+      allPhotos: 'All Photos',
+      favorites: 'Favorites',
+      recent: 'Recent',
+      byDate: 'By Date',
+      albums: 'ALBUMS',
+      newAlbum: 'New album',
+      settings: 'Settings',
+      footer: 'Made by <span class="ltr">Mori</span> with ❤️',
+      loginSub: 'Enter your password to unlock your private album.',
+      passwordPlaceholder: 'Password',
+      unlock: 'Unlock',
+      unlocking: 'Unlocking…',
+      loginEmpty: 'Enter your password.',
+      wizardTitle: 'Set up Mori Album',
+      wizardSub: 'Three quick steps — about 2 minutes. Your photos go straight to your own private Telegram channel.',
+      step1Title: 'Connect your Telegram bot',
+      step1Guide: '1. Open @BotFather on Telegram and send /newbot (or /token for an existing bot).<br>2. Copy the token it gives you and paste it below.',
+      openBotFather: 'Open @BotFather',
+      tokenPlaceholder: '123456789:AAH…',
+      verify: 'Verify',
+      verifying: 'Verifying…',
+      tokenRequired: 'Paste your bot token first.',
+      connected: 'connected!',
+      botConnected: 'Bot @{username} connected.',
+      step2Title: 'Create a private channel & connect it',
+      step2Guide: '1. Create a private Telegram channel, then add your bot as an Admin (Post messages + Delete messages).<br>2. Send any message like “hi” in the channel, then tap Auto-Detect.',
+      autoDetect: 'Auto-Detect Channel',
+      detecting: 'Looking for your channel…',
+      manualLabel: 'or paste the Channel ID manually',
+      save: 'Save',
+      channelDetected: 'Channel “{title}” connected.',
+      step3Title: 'Set your unlock password',
+      step3Guide: 'This password protects the album on this site. Only a PBKDF2-SHA256 hash (100,000 iterations) is stored — never the password itself.',
+      pwPlaceholder: 'New password (min 8 characters)',
+      pwConfirmPlaceholder: 'Repeat password',
+      pwShort: 'Use at least 8 characters.',
+      pwMismatch: 'The passwords do not match.',
+      finish: 'Finish & Open Album',
+      finishing: 'Finishing…',
+      wizardDone: 'All set! Welcome to your private album.',
+      resultsFor: 'Results for “{q}”',
+      photoCount: '{n} photos',
+      photoCountOne: '1 photo',
+      noAlbums: 'No albums yet',
+      emptyTitle: 'No photos yet',
+      emptyText: 'Tap Upload or drag & drop photos here. They go straight to your private Telegram channel.',
+      emptySearchTitle: 'Nothing found',
+      emptySearchText: 'No photo matches “{q}”. Try another filename, tag or caption.',
+      emptyFavTitle: 'No favorites yet',
+      emptyFavText: 'Tap the heart on any photo to keep it here.',
+      emptyAlbumTitle: 'This album is empty',
+      emptyAlbumText: 'Upload into this album, or open a photo and pick this album from Details.',
+      favorite: 'Add to favorites',
+      zoom: 'Zoom',
+      download: 'Download original',
+      editInfo: 'Details',
+      close: 'Close',
+      albumLabel: 'Album',
+      noAlbum: 'No album',
+      tagsLabel: 'Tags',
+      tagsPlaceholder: 'nature, trip, 2026',
+      captionLabel: 'Caption',
+      captionPlaceholder: 'Add a note…',
+      dateLabel: 'Date',
+      sizeLabel: 'Size',
+      dimsLabel: 'Dimensions',
+      addedOn: 'Added',
+      of: 'of',
+      saveChanges: 'Save changes',
+      saved: 'Saved',
+      delete: 'Delete photo',
+      deleted: 'Photo deleted.',
+      deleteConfirmTitle: 'Delete this photo?',
+      deleteConfirmText: 'It will be removed from your D1 index and from your private Telegram channel.',
+      cancel: 'Cancel',
+      deleteBtn: 'Delete',
+      settingsTitle: 'Settings',
+      connection: 'Connection',
+      botLabel: 'Telegram bot',
+      channelLabel: 'Private channel',
+      testConnection: 'Test Connection',
+      testing: 'Testing…',
+      testOk: 'Connection is healthy',
+      security: 'Security',
+      currentPassword: 'Current password',
+      newPassword: 'New password (min 8 characters)',
+      updatePassword: 'Update password',
+      passwordUpdated: 'Password updated. Other sessions were signed out.',
+      backup: 'Backup & Restore',
+      exportHint: 'Metadata only — your photos stay in your Telegram channel; this JSON lets you restore albums, tags and favorites.',
+      exportIndex: 'Export Index (JSON)',
+      importIndex: 'Import Index (JSON)',
+      exportDone: 'Index exported.',
+      importing: 'Importing…',
+      importDone: 'Restored {a} albums and {p} photos.',
+      signOut: 'Lock album',
+      newAlbumTitle: 'New Album',
+      editAlbumTitle: 'Edit Album',
+      nameLabel: 'Name (English)',
+      nameFaLabel: 'Name (Persian)',
+      iconLabel: 'Icon',
+      colorLabel: 'Color',
+      saveAlbum: 'Save',
+      deleteAlbum: 'Delete album',
+      deleteAlbumConfirm: 'Photos stay in your library — they just become unassigned.',
+      albumNameRequired: 'Give the album a name.',
+      albumSaved: 'Album saved.',
+      albumDeleted: 'Album deleted.',
+      viewMasonry: 'Masonry view',
+      viewGrid: 'Grid view',
+      loadMore: 'Load more',
+      uploading: 'Uploading',
+      uploaded: 'Uploaded',
+      failed: 'Failed',
+      uploadTrayTitle: 'Uploads',
+      uploadFailed: 'Upload failed.',
+      tooLargeFile: '“{name}” is {size} MB — the limit is 20 MB per file (Telegram Bot API download limit).',
+      networkError: 'Network error. Check your connection.',
+      uploadBatchDone: '{n} uploaded to Telegram Cloud.',
+      uploadBatchErrors: '{n} files could not be uploaded.',
+      uploadBatchErrorsOne: '1 file could not be uploaded.',
+      imageLoadError: 'Could not load this image.',
+      dropTitle: 'Drop to upload to Telegram Cloud',
+      dropSub: 'Original quality · 20 MB max per file',
+      bootError: 'Could not reach the album server. Check your connection and try again.',
+      retry: 'Retry',
+      channelRequired: 'Paste the channel ID first.'
+    },
+    fa: {
+      langToggle: 'تغییر زبان',
+      themeToggle: 'تغییر تم روشن / تیره',
+      brandSub: 'ابر خصوصی · تلگرام + D1 کلادفلر',
+      searchPlaceholder: 'جستجوی عکس، آلبوم، برچسب…',
+      lock: 'قفل',
+      upload: 'بارگذاری',
+      statusCloud: 'ابر تلگرام · نامحدود',
+      statusSynced: 'همگام · ایندکس D1',
+      library: 'کتابخانه',
+      allPhotos: 'همه عکس‌ها',
+      favorites: 'علاقه‌مندی‌ها',
+      recent: 'اخیر',
+      byDate: 'بر اساس تاریخ',
+      albums: 'آلبوم‌ها',
+      newAlbum: 'آلبوم جدید',
+      settings: 'تنظیمات',
+      footer: 'ساخته شده توسط <span class="ltr">Mori</span> با ❤️',
+      loginSub: 'گذرواژه‌ات را وارد کن تا آلبوم خصوصی‌ات باز شود.',
+      passwordPlaceholder: 'گذرواژه',
+      unlock: 'باز کردن',
+      unlocking: 'در حال باز کردن…',
+      loginEmpty: 'گذرواژه را وارد کن.',
+      wizardTitle: 'راه‌اندازی Mori Album',
+      wizardSub: 'سه قدم سریع، حدود دو دقیقه. عکس‌ها مستقیم به کانال خصوصی تلگرام خودت می‌روند.',
+      step1Title: 'ربات تلگرام را وصل کن',
+      step1Guide: '۱. در تلگرام <span dir="ltr">@BotFather</span> را باز کن و <span dir="ltr">/newbot</span> بفرست (یا برای ربات قبلی <span dir="ltr">/token</span>).<br>۲. توکنی که می‌دهد را کپی کن و پایین بچسبان.',
+      openBotFather: 'باز کردن <span dir="ltr">@BotFather</span>',
+      tokenPlaceholder: '123456789:AAH…',
+      verify: 'تأیید',
+      verifying: 'در حال بررسی…',
+      tokenRequired: 'اول توکن ربات را بچسبان.',
+      connected: 'متصل شد!',
+      botConnected: 'ربات @{username} متصل شد.',
+      step2Title: 'کانال خصوصی بساز و وصلش کن',
+      step2Guide: '۱. یک کانال خصوصی در تلگرام بساز و ربات را به‌عنوان ادمین اضافه کن (دسترسی ارسال و حذف پیام).<br>۲. یک پیام مثل «سلام» در کانال بفرست، بعد «تشخیص خودکار» را بزن.',
+      autoDetect: 'تشخیص خودکار کانال',
+      detecting: 'در حال پیدا کردن کانال…',
+      manualLabel: 'یا شناسه کانال را دستی وارد کن',
+      save: 'ذخیره',
+      channelDetected: 'کانال «{title}» متصل شد.',
+      step3Title: 'گذرواژه قفل را تعیین کن',
+      step3Guide: 'این گذرواژه از آلبوم در این سایت محافظت می‌کند. فقط هش PBKDF2-SHA256 (صد هزار دور) ذخیره می‌شود، نه خود گذرواژه.',
+      pwPlaceholder: 'گذرواژه جدید (حداقل ۸ کاراکتر)',
+      pwConfirmPlaceholder: 'تکرار گذرواژه',
+      pwShort: 'حداقل ۸ کاراکتر لازم است.',
+      pwMismatch: 'گذرواژه‌ها یکسان نیستند.',
+      finish: 'پایان و باز کردن آلبوم',
+      finishing: 'در حال اتمام…',
+      wizardDone: 'همه‌چیز آماده است! به آلبوم خصوصی‌ات خوش آمدی.',
+      resultsFor: 'نتایج برای «{q}»',
+      photoCount: '{n} عکس',
+      photoCountOne: '۱ عکس',
+      noAlbums: 'هنوز آلبومی نیست',
+      emptyTitle: 'هنوز عکسی نیست',
+      emptyText: 'دکمه «بارگذاری» را بزن یا عکس‌ها را همین‌جا رها کن. عکس‌ها مستقیم به کانال خصوصی تلگرام می‌روند.',
+      emptySearchTitle: 'چیزی پیدا نشد',
+      emptySearchText: 'هیچ عکسی با «{q}» پیدا نشد. نام فایل، برچسب یا توضیح دیگری را امتحان کن.',
+      emptyFavTitle: 'هنوز علاقه‌مندی‌ای نیست',
+      emptyFavText: 'قلب روی هر عکسی را بزن تا اینجا بماند.',
+      emptyAlbumTitle: 'این آلبوم خالی است',
+      emptyAlbumText: 'در همین آلبوم بارگذاری کن، یا یک عکس را باز کن و از «جزئیات» این آلبوم را انتخاب کن.',
+      favorite: 'افزودن به علاقه‌مندی‌ها',
+      zoom: 'بزرگ‌نمایی',
+      download: 'دانلود فایل اصلی',
+      editInfo: 'جزئیات',
+      close: 'بستن',
+      albumLabel: 'آلبوم',
+      noAlbum: 'بدون آلبوم',
+      tagsLabel: 'برچسب‌ها',
+      tagsPlaceholder: 'طبیعت، سفر، ۱۴۰۵',
+      captionLabel: 'توضیح',
+      captionPlaceholder: 'یادداشتی اضافه کن…',
+      dateLabel: 'تاریخ',
+      sizeLabel: 'حجم',
+      dimsLabel: 'ابعاد',
+      addedOn: 'افزوده‌شده',
+      of: 'از',
+      saveChanges: 'ذخیره تغییرات',
+      saved: 'ذخیره شد',
+      delete: 'حذف عکس',
+      deleted: 'عکس حذف شد.',
+      deleteConfirmTitle: 'این عکس حذف شود؟',
+      deleteConfirmText: 'این عکس از ایندکس D1 و از کانال خصوصی تلگرام حذف می‌شود.',
+      cancel: 'انصراف',
+      deleteBtn: 'حذف',
+      settingsTitle: 'تنظیمات',
+      connection: 'اتصال',
+      botLabel: 'ربات تلگرام',
+      channelLabel: 'کانال خصوصی',
+      testConnection: 'تست اتصال',
+      testing: 'در حال تست…',
+      testOk: 'اتصال برقرار است',
+      security: 'امنیت',
+      currentPassword: 'گذرواژه فعلی',
+      newPassword: 'گذرواژه جدید (حداقل ۸ کاراکتر)',
+      updatePassword: 'به‌روزرسانی گذرواژه',
+      passwordUpdated: 'گذرواژه عوض شد و نشست‌های دیگر خارج شدند.',
+      backup: 'پشتیبان‌گیری و بازیابی',
+      exportHint: 'فقط متادیتا — عکس‌ها در کانال تلگرام می‌مانند؛ این فایل JSON برای بازگرداندن آلبوم‌ها، برچسب‌ها و علاقه‌مندی‌هاست.',
+      exportIndex: 'دریافت ایندکس (JSON)',
+      importIndex: 'بازیابی ایندکس (JSON)',
+      exportDone: 'ایندکس ذخیره شد.',
+      importing: 'در حال بازیابی…',
+      importDone: '{a} آلبوم و {p} عکس بازیابی شد.',
+      signOut: 'قفل آلبوم',
+      newAlbumTitle: 'آلبوم جدید',
+      editAlbumTitle: 'ویرایش آلبوم',
+      nameLabel: 'نام (انگلیسی)',
+      nameFaLabel: 'نام (فارسی)',
+      iconLabel: 'آیکون',
+      colorLabel: 'رنگ',
+      saveAlbum: 'ذخیره',
+      deleteAlbum: 'حذف آلبوم',
+      deleteAlbumConfirm: 'عکس‌ها در کتابخانه می‌مانند و فقط بدون آلبوم می‌شوند.',
+      albumNameRequired: 'یک نام برای آلبوم بنویس.',
+      albumSaved: 'آلبوم ذخیره شد.',
+      albumDeleted: 'آلبوم حذف شد.',
+      viewMasonry: 'نمای ستونی',
+      viewGrid: 'نمای شبکه‌ای',
+      loadMore: 'بیشتر',
+      uploading: 'در حال بارگذاری',
+      uploaded: 'بارگذاری شد',
+      failed: 'ناموفق',
+      uploadTrayTitle: 'بارگذاری‌ها',
+      uploadFailed: 'بارگذاری ناموفق بود.',
+      tooLargeFile: '«{name}» {size} مگابایت است — سقف هر فایل ۲۰ مگابایت است (محدودیت دانلود Telegram Bot API).',
+      networkError: 'خطای شبکه. اتصالت را بررسی کن.',
+      uploadBatchDone: '{n} فایل در ابر تلگرام ذخیره شد.',
+      uploadBatchErrors: '{n} فایل بارگذاری نشد.',
+      uploadBatchErrorsOne: '۱ فایل بارگذاری نشد.',
+      imageLoadError: 'این عکس بارگذاری نشد.',
+      dropTitle: 'رها کن تا در ابر تلگرام ذخیره شود',
+      dropSub: 'کیفیت اصلی · حداکثر ۲۰ مگابایت برای هر فایل',
+      bootError: 'به سرور آلبوم دسترسی پیدا نشد. اتصالت را بررسی کن و دوباره امتحان کن.',
+      retry: 'تلاش دوباره',
+      channelRequired: 'اول شناسه کانال را وارد کن.'
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // State
+  // -------------------------------------------------------------------------
+  var state = {
+    lang: 'en',
+    theme: 'light',
+    layout: 'masonry',
+    status: null,
+    albums: [],
+    photos: [],
+    total: 0,
+    loading: false,
+    reqSeq: 0,
+    view: 'all',
+    albumId: null,
+    query: '',
+    lightboxList: [],
+    lightboxIndex: -1,
+    uploads: [],
+    uploadSeq: 0,
+    uploadQueue: Promise.resolve(),
+    batchSeq: 0,
+    trayTimer: null,
+    wizard: { botUsername: '', channelId: '', channelTitle: '' },
+    editingAlbumId: null,
+    albumColor: '#0ea5e9',
+    confirmResolver: null
+  };
+
+  // -------------------------------------------------------------------------
+  // Tiny helpers
+  // -------------------------------------------------------------------------
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function asEl(x) { return typeof x === 'string' ? $(x) : x; }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function t(key, vars) {
+    var dict = I18N[state.lang] || I18N.en;
+    var s = dict[key] != null ? dict[key] : (I18N.en[key] != null ? I18N.en[key] : key);
+    if (vars) {
+      Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return s;
+  }
+
+  function isFa() { return state.lang === 'fa'; }
+  function localeTag() { return isFa() ? 'fa-IR' : 'en-US'; }
+
+  function fmtNum(n) {
+    try { return Number(n).toLocaleString(localeTag()); } catch (e) { return String(n); }
+  }
+
+  function setBusy(btn, busy) {
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.classList.toggle('is-busy', !!busy);
+  }
+  function btnLabel(btn, text) {
+    if (!btn) return;
+    var span = btn.querySelector('span');
+    if (span) span.textContent = text; else btn.textContent = text;
+  }
+  function setError(x, msg) {
+    var el = asEl(x);
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+  }
+  function hideError(x) {
+    var el = asEl(x);
+    if (!el) return;
+    el.textContent = '';
+    el.hidden = true;
+  }
+  function showResult(x, msg, ok) {
+    var el = asEl(x);
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'result-line ' + (ok ? 'ok' : 'err');
+    el.hidden = false;
+  }
+  function hideResult(x) {
+    var el = asEl(x);
+    if (!el) return;
+    el.textContent = '';
+    el.hidden = true;
+  }
+
+  function toast(msg, kind) {
+    var wrap = $('#toast-wrap');
+    if (!wrap) return;
+    var el = document.createElement('div');
+    el.className = 'toast ' + (kind === 'err' ? 'err' : 'ok');
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function () {
+      el.classList.add('out');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 280);
+    }, 3800);
+  }
+
+  async function api(path, opts) {
+    var options = Object.assign({ credentials: 'same-origin', headers: {} }, opts || {});
+    if (options.body && !(options.body instanceof FormData) && typeof options.body !== 'string') {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(options.body);
+    }
+    var res = await fetch(path, options);
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) {
+      var msg = data && data.error ? data.error : ('Request failed (' + res.status + ')');
+      var err = new Error(msg);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  // -------------------------------------------------------------------------
+  // Dates & formatting
+  // -------------------------------------------------------------------------
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function parseDateOnly(str) {
+    if (!str) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function photoDate(p) {
+    var d = parseDateOnly(p.takenDate);
+    if (d) return d;
+    var c = new Date(p.createdAt || Date.now());
+    return isNaN(c.getTime()) ? new Date() : c;
+  }
+
+  function dateKey(p) {
+    if (p.takenDate && /^\d{4}-\d{2}-\d{2}/.test(p.takenDate)) return p.takenDate.slice(0, 10);
+    var c = new Date(p.createdAt || Date.now());
+    if (isNaN(c.getTime())) return new Date().toISOString().slice(0, 10);
+    return c.getFullYear() + '-' + pad2(c.getMonth() + 1) + '-' + pad2(c.getDate());
+  }
+
+  function formatMonthLabel(key) {
+    var d = parseDateOnly(key + '-01');
+    try { return new Intl.DateTimeFormat(localeTag(), { month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+  }
+  function formatDayLabel(key) {
+    var d = parseDateOnly(key);
+    try { return new Intl.DateTimeFormat(localeTag(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+  }
+  function formatShortDate(p) {
+    try { return new Intl.DateTimeFormat(localeTag(), { day: 'numeric', month: 'short', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+  }
+  function formatLongDate(p) {
+    try { return new Intl.DateTimeFormat(localeTag(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+  }
+  function formatDateTime(iso) {
+    var d = new Date(iso || Date.now());
+    if (isNaN(d.getTime())) return '—';
+    try { return new Intl.DateTimeFormat(localeTag(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); } catch (e) { return String(iso); }
+  }
+  function formatBytes(n) {
+    if (!n) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return Math.round(n / 1024) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function dateFromTimestamp(ts) {
+    var d = new Date(ts || Date.now());
+    if (isNaN(d.getTime())) d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  // -------------------------------------------------------------------------
+  // Theme & Language
+  // -------------------------------------------------------------------------
+  function applyTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    try { localStorage.setItem(THEME_KEY, state.theme); } catch (e) { /* ignore */ }
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#030c09' : '#e3f2fb');
+  }
+
+  function applyLang(lang) {
+    state.lang = lang === 'fa' ? 'fa' : 'en';
+    try { localStorage.setItem(LANG_KEY, state.lang); } catch (e) { /* ignore */ }
+    var html = document.documentElement;
+    html.lang = state.lang;
+    html.dir = state.lang === 'fa' ? 'rtl' : 'ltr';
+    $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    $$('[data-i18n-html]').forEach(function (el) { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
+    $$('[data-i18n-placeholder]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))); });
+    $$('[data-i18n-title]').forEach(function (el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
+    $$('[data-lang-code]').forEach(function (el) { el.textContent = state.lang === 'fa' ? 'EN' : 'فا'; });
+    renderAll();
+  }
+
+  function renderAll() {
+    $$('.seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
+    if (state.status && state.status.authenticated && !$('#screen-app').hidden) {
+      renderAlbumsNav();
+      updateHeader();
+      if (!state.loading) renderGallery();
+      renderTray();
+      if (!$('#lightbox').hidden) renderLightbox();
+      var v = $('#set-version');
+      if (v) v.textContent = 'v' + (state.status.version || '1.0.0');
+    }
+    if (!$('#screen-wizard').hidden) renderWizard();
+  }
+
+  // -------------------------------------------------------------------------
+  // Screens
+  // -------------------------------------------------------------------------
+  function showScreen(id) {
+    ['screen-boot', 'screen-login', 'screen-wizard', 'screen-app'].forEach(function (s) {
+      var el = document.getElementById(s);
+      if (el) el.hidden = s !== id;
+    });
+    closeSidebar();
+  }
+
+  function bootError(err) {
+    showScreen('screen-boot');
+    var card = $('.boot-card');
+    if (!card || card.querySelector('.boot-error')) return;
+    var box = document.createElement('div');
+    box.className = 'form-error boot-error';
+    box.textContent = t('bootError') + (err && err.message ? ' (' + err.message + ')' : '');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-ghost';
+    btn.textContent = t('retry');
+    btn.addEventListener('click', function () {
+      box.remove();
+      btn.remove();
+      refreshStatus();
+    });
+    card.appendChild(box);
+    card.appendChild(btn);
+  }
+
+  async function refreshStatus() {
+    try {
+      var status = await api('/api/status');
+      state.status = status;
+      if (!status.setupComplete) { openWizard(status.setup || {}); return; }
+      if (!status.authenticated) { showLogin(); return; }
+      await enterApp();
+    } catch (err) {
+      bootError(err);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Login
+  // -------------------------------------------------------------------------
+  function showLogin() {
+    showScreen('screen-login');
+    hideError('#login-error');
+    var input = $('#login-password');
+    if (input) {
+      input.value = '';
+      setTimeout(function () { input.focus(); }, 60);
+    }
+  }
+
+  async function doLogin(e) {
+    if (e) e.preventDefault();
+    var input = $('#login-password');
+    var errEl = $('#login-error');
+    var btn = $('#login-btn');
+    hideError(errEl);
+    if (!input.value) { setError(errEl, t('loginEmpty')); return; }
+    setBusy(btn, true);
+    btnLabel(btn, t('unlocking'));
+    try {
+      await api('/api/auth/login', { method: 'POST', body: { password: input.value } });
+      input.value = '';
+      await refreshStatus();
+    } catch (err) {
+      setError(errEl, err.message);
+      input.select();
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('unlock'));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Setup wizard
+  // -------------------------------------------------------------------------
+  function openWizard(setup) {
+    state.wizard.botUsername = setup.botUsername || '';
+    state.wizard.channelId = setup.channelId || '';
+    state.wizard.channelTitle = setup.channelTitle || '';
+    $('#w1-token').value = '';
+    $('#w2-channel').value = state.wizard.channelId || '';
+    $('#w3-password').value = '';
+    $('#w3-confirm').value = '';
+    hideError('#w1-error'); hideError('#w2-error'); hideError('#w3-error');
+    renderWizard();
+    showScreen('screen-wizard');
+  }
+
+  function renderWizard() {
+    var w = state.wizard;
+    var s1 = w.botUsername ? 'done' : 'active';
+    var s2 = !w.botUsername ? 'locked' : (w.channelId ? 'done' : 'active');
+    var s3 = !w.channelId ? 'locked' : 'active';
+    var step1 = $('#wstep-1'), step2 = $('#wstep-2'), step3 = $('#wstep-3');
+    if (!step1) return;
+    step1.setAttribute('data-state', s1);
+    step2.setAttribute('data-state', s2);
+    step3.setAttribute('data-state', s3);
+    var b1 = $('#w1-badge');
+    b1.hidden = !w.botUsername;
+    b1.textContent = w.botUsername ? '✅ @' + w.botUsername + ' ' + t('connected') : '';
+    var b2 = $('#w2-badge');
+    b2.hidden = !w.channelId;
+    if (w.channelId) {
+      b2.innerHTML = '✅ ' + esc(w.channelTitle || 'Private channel') + ' · <span dir="ltr">' + esc(w.channelId) + '</span>';
+    } else {
+      b2.textContent = '';
+    }
+    var manual = $('#w2-channel');
+    if (manual && document.activeElement !== manual) manual.value = w.channelId || '';
+  }
+
+  async function wizardVerifyBot() {
+    var input = $('#w1-token');
+    var errEl = $('#w1-error');
+    var btn = $('#w1-verify');
+    hideError(errEl);
+    var token = input.value.trim();
+    if (!token) { setError(errEl, t('tokenRequired')); return; }
+    setBusy(btn, true);
+    btnLabel(btn, t('verifying'));
+    try {
+      var res = await api('/api/setup/bot', { method: 'POST', body: { token: token } });
+      var changedBot = state.wizard.botUsername && state.wizard.botUsername !== res.botUsername;
+      state.wizard.botUsername = res.botUsername;
+      if (changedBot || !state.wizard.botUsername) { state.wizard.channelId = ''; state.wizard.channelTitle = ''; }
+      input.value = '';
+      renderWizard();
+      toast(t('botConnected', { username: res.botUsername }), 'ok');
+      setTimeout(function () { var c = $('#w2-detect'); if (c) c.focus(); }, 60);
+    } catch (err) {
+      setError(errEl, err.message);
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('verify'));
+    }
+  }
+
+  async function wizardDetect() {
+    var errEl = $('#w2-error');
+    var btn = $('#w2-detect');
+    hideError(errEl);
+    setBusy(btn, true);
+    btnLabel(btn, t('detecting'));
+    try {
+      var res = await api('/api/setup/channel/detect', { method: 'POST' });
+      state.wizard.channelId = res.channelId;
+      state.wizard.channelTitle = res.channelTitle;
+      renderWizard();
+      toast(t('channelDetected', { title: res.channelTitle }), 'ok');
+    } catch (err) {
+      setError(errEl, err.message);
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('autoDetect'));
+    }
+  }
+
+  async function wizardSaveChannel() {
+    var errEl = $('#w2-error');
+    var btn = $('#w2-save');
+    hideError(errEl);
+    var channelId = $('#w2-channel').value.trim();
+    if (!channelId) { setError(errEl, t('channelRequired')); $('#w2-channel').focus(); return; }
+    setBusy(btn, true);
+    btnLabel(btn, t('testing'));
+    try {
+      var res = await api('/api/setup/channel', { method: 'POST', body: { channelId: channelId } });
+      state.wizard.channelId = res.channelId;
+      state.wizard.channelTitle = res.channelTitle;
+      renderWizard();
+      toast(t('channelDetected', { title: res.channelTitle }), 'ok');
+    } catch (err) {
+      setError(errEl, err.message);
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('save'));
+    }
+  }
+
+  async function wizardFinish() {
+    var errEl = $('#w3-error');
+    var btn = $('#w3-finish');
+    hideError(errEl);
+    var pw = $('#w3-password').value;
+    var cf = $('#w3-confirm').value;
+    if (pw.length < 8) { setError(errEl, t('pwShort')); return; }
+    if (pw !== cf) { setError(errEl, t('pwMismatch')); return; }
+    setBusy(btn, true);
+    btnLabel(btn, t('finishing'));
+    try {
+      await api('/api/setup/password', { method: 'POST', body: { password: pw } });
+      toast(t('wizardDone'), 'ok');
+      await refreshStatus();
+    } catch (err) {
+      setError(errEl, err.message);
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('finish'));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // App entry
+  // -------------------------------------------------------------------------
+  async function enterApp() {
+    showScreen('screen-app');
+    applyLang(state.lang);
+    var s = state.status || {};
+    var setBot = $('#set-bot');
+    if (setBot) setBot.textContent = s.botUsername ? '@' + s.botUsername : '—';
+    var setCh = $('#set-channel');
+    if (setCh) setCh.textContent = s.channelTitle ? (s.channelTitle + (s.channelId ? ' · ' + s.channelId : '')) : '—';
+    try {
+      await loadAlbums();
+      await loadPhotos(true);
+    } catch (err) {
+      if (err.status === 401) { showLogin(); return; }
+      toast(err.message, 'err');
+    }
+  }
+
+  async function loadAlbums() {
+    var data = await api('/api/albums');
+    state.albums = data.albums || [];
+    if (state.view === 'album' && state.albumId != null) {
+      var still = state.albums.filter(function (a) { return a.id === state.albumId; })[0];
+      if (!still) { state.view = 'all'; state.albumId = null; }
+    }
+    renderAlbumsNav();
+    updateHeader();
+  }
+
+  function currentAlbum() {
+    if (state.albumId == null) return null;
+    return state.albums.filter(function (a) { return a.id === state.albumId; })[0] || null;
+  }
+  function albumName(a) {
+    if (!a) return '';
+    return (isFa() && a.nameFa) ? a.nameFa : a.name;
+  }
+
+  function renderAlbumsNav() {
+    var wrap = $('#albums-nav');
+    if (!wrap) return;
+    if (!state.albums.length) {
+      wrap.innerHTML = '<div class="side-empty">' + esc(t('noAlbums')) + '</div>';
+      return;
+    }
+    var activeView = state.query ? null : state.view;
+    wrap.innerHTML = state.albums.map(function (a) {
+      var active = activeView === 'album' && state.albumId === a.id;
+      return '<button class="nav-item' + (active ? ' active' : '') + '" type="button" data-album-id="' + a.id + '">' +
+        '<span class="album-emoji">' + esc(a.icon || '📁') + '</span>' +
+        '<span class="album-name">' + esc(albumName(a)) + '</span>' +
+        '<span class="nav-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function effectiveView() { return state.query ? 'search' : state.view; }
+
+  function updateNavActive() {
+    var activeView = state.query ? null : state.view;
+    $$('.side-nav .nav-item').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-view') === activeView);
+    });
+    $$('#albums-nav .nav-item').forEach(function (btn) {
+      btn.classList.toggle('active', activeView === 'album' && Number(btn.getAttribute('data-album-id')) === state.albumId);
+    });
+  }
+
+  function updateHeader() {
+    var v = effectiveView();
+    var titleEl = $('#content-title');
+    var subEl = $('#content-sub');
+    if (!titleEl) return;
+    var title = t('allPhotos');
+    if (v === 'search') title = t('resultsFor', { q: state.query });
+    else if (v === 'favorites') title = t('favorites');
+    else if (v === 'recent') title = t('recent');
+    else if (v === 'date') title = t('byDate');
+    else if (v === 'album') { var a = currentAlbum(); title = a ? ((a.icon || '📁') + ' ' + albumName(a)) : t('allPhotos'); }
+    titleEl.textContent = title;
+    var n = state.total;
+    subEl.textContent = n > 0 ? (n === 1 ? t('photoCountOne') : t('photoCount', { n: fmtNum(n) })) : '';
+    var editBtn = $('#edit-album-btn');
+    if (editBtn) editBtn.hidden = !(v === 'album' && currentAlbum());
+    updateNavActive();
+  }
+
+  function photosQuery(offset) {
+    var p = new URLSearchParams();
+    var q = (state.query || '').trim();
+    if (q) {
+      p.set('q', q);
+    } else {
+      if (state.view === 'album' && state.albumId != null) p.set('album', String(state.albumId));
+      if (state.view === 'favorites') p.set('favorites', '1');
+      if (state.view === 'recent') p.set('sort', 'added');
+    }
+    p.set('limit', String(PAGE_SIZE));
+    p.set('offset', String(offset || 0));
+    return p.toString();
+  }
+
+  async function loadPhotos(reset) {
+    if (state.loading && !reset) return;
+    state.loading = true;
+    var seq = ++state.reqSeq;
+    if (reset) {
+      state.photos = [];
+      state.total = 0;
+      renderGallerySkeleton();
+      updateHeader();
+    }
+    var moreBtn = $('#load-more');
+    if (moreBtn) moreBtn.hidden = true;
+    try {
+      var data = await api('/api/photos?' + photosQuery(reset ? 0 : state.photos.length));
+      if (seq !== state.reqSeq) return;
+      var incoming = data.photos || [];
+      state.total = typeof data.total === 'number' ? data.total : incoming.length;
+      state.photos = reset ? incoming : state.photos.concat(incoming);
+      state.loading = false;
+      renderGallery();
+    } catch (err) {
+      if (seq !== state.reqSeq) return;
+      state.loading = false;
+      if (err.status === 401) { showLogin(); return; }
+      state.photos = [];
+      renderGalleryError(err.message);
+    }
+  }
+
+  function setView(view, albumId) {
+    state.view = view;
+    state.albumId = view === 'album' ? albumId : null;
+    if (state.query) {
+      state.query = '';
+      var si = $('#search-input'); if (si) si.value = '';
+      var sc = $('#search-clear'); if (sc) sc.hidden = true;
+    }
+    closeSidebar();
+    updateHeader();
+    loadPhotos(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // -------------------------------------------------------------------------
+  // Gallery rendering
+  // -------------------------------------------------------------------------
+  function isImage(p) {
+    return /^image\//i.test(p.mimeType || '') || /\.(png|jpe?g|gif|webp|bmp|avif|svg|heic|heif)$/i.test(p.filename || '');
+  }
+  function extLabel(p) {
+    var m = /\.([a-z0-9]{2,5})$/i.exec(p.filename || '');
+    return m ? m[1].toUpperCase() : 'FILE';
+  }
+
+  function renderGallerySkeleton() {
+    var gallery = $('#gallery');
+    if (!gallery) return;
+    gallery.className = 'gallery layout-' + state.layout;
+    var heights = [150, 210, 180, 240, 160, 200, 170, 220, 190, 150, 230, 170];
+    var html = '<div class="skeleton-grid">';
+    for (var i = 0; i < 8; i++) html += '<div class="skel" style="height:' + heights[i % heights.length] + 'px"></div>';
+    html += '</div>';
+    gallery.innerHTML = html;
+  }
+
+  function renderGalleryError(message) {
+    var gallery = $('#gallery');
+    if (!gallery) return;
+    gallery.className = 'gallery layout-' + state.layout;
+    gallery.innerHTML = '<div class="empty-state"><div class="empty-orb"><svg class="ico"><use href="#i-cloud"/></svg></div>' +
+      '<div class="empty-title">' + esc(t('emptyTitle')) + '</div>' +
+      '<div class="empty-text">' + esc(message || '') + '</div></div>';
+  }
+
+  function emptyState(icon, title, text) {
+    return '<div class="empty-state">' +
+      '<div class="empty-orb"><svg class="ico"><use href="#' + icon + '"/></svg></div>' +
+      '<div class="empty-title">' + esc(title) + '</div>' +
+      '<div class="empty-text">' + esc(text) + '</div>' +
+      '<button class="btn btn-primary" type="button" data-action="open-upload"><svg class="ico"><use href="#i-upload"/></svg><span>' + esc(t('upload')) + '</span></button>' +
+      '</div>';
+  }
+
+  function cardChip(p) {
+    var parts = [];
+    if (p.albumId != null) {
+      var a = state.albums.filter(function (x) { return x.id === p.albumId; })[0];
+      if (a) parts.push(esc((a.icon || '📁') + ' ' + albumName(a)));
+    }
+    if (p.tags && p.tags.length) {
+      var tag = esc(p.tags[0]) + (p.tags.length > 1 ? ' +' + (p.tags.length - 1) : '');
+      parts.push('<span dir="ltr">#' + tag + '</span>');
+    }
+    return parts.join(' · ');
+  }
+
+  function photoCardHtml(p) {
+    var chip = cardChip(p);
+    var media;
+    if (isImage(p)) {
+      media = '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
+    } else {
+      media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
+    }
+    return '<article class="card" data-id="' + p.id + '">' +
+      '<div class="card-media" data-action="open-photo">' + media +
+        '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
+          '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="card-body" data-action="open-photo">' +
+        '<div class="card-date">' + esc(formatShortDate(p)) + '</div>' +
+        (chip ? '<div class="card-chip">' + chip + '</div>' : '') +
+        (p.caption ? '<div class="card-caption">' + esc(p.caption) + '</div>' : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function groupPhotos(photos) {
+    var v = effectiveView();
+    if (v === 'recent') return [{ key: '', label: '', photos: photos }];
+    var map = {};
+    var order = [];
+    photos.forEach(function (p) {
+      var k = dateKey(p);
+      if (v !== 'date') k = k.slice(0, 7);
+      if (!map[k]) { map[k] = []; order.push(k); }
+      map[k].push(p);
+    });
+    return order.map(function (k) {
+      return { key: k, label: v === 'date' ? formatDayLabel(k) : formatMonthLabel(k), photos: map[k] };
+    });
+  }
+
+  function renderGallery() {
+    var gallery = $('#gallery');
+    if (!gallery) return;
+    var v = effectiveView();
+    gallery.className = 'gallery layout-' + state.layout;
+    updateHeader();
+    if (!state.photos.length) {
+      var html;
+      if (v === 'search') html = emptyState('i-search', t('emptySearchTitle'), t('emptySearchText', { q: state.query }));
+      else if (v === 'favorites') html = emptyState('i-heart', t('emptyFavTitle'), t('emptyFavText'));
+      else if (v === 'album') html = emptyState('i-folder', t('emptyAlbumTitle'), t('emptyAlbumText'));
+      else html = emptyState('i-image', t('emptyTitle'), t('emptyText'));
+      gallery.innerHTML = html;
+      var lm = $('#load-more'); if (lm) lm.hidden = true;
+      return;
+    }
+    var groups = groupPhotos(state.photos);
+    var out = '';
+    groups.forEach(function (g) {
+      out += '<section class="month-section">';
+      if (g.label) out += '<h2 class="month-title">' + esc(g.label) + '</h2>';
+      out += '<div class="masonry">' + g.photos.map(photoCardHtml).join('') + '</div></section>';
+    });
+    gallery.innerHTML = out;
+    var more = $('#load-more');
+    if (more) more.hidden = !(state.photos.length < state.total);
+  }
+
+  function findPhoto(id) {
+    id = Number(id);
+    for (var i = 0; i < state.photos.length; i++) if (state.photos[i].id === id) return state.photos[i];
+    for (var j = 0; j < state.lightboxList.length; j++) if (state.lightboxList[j].id === id) return state.lightboxList[j];
+    return null;
+  }
+
+  function mergePhoto(updated) {
+    if (!updated) return;
+    var target = findPhoto(updated.id);
+    if (target) Object.assign(target, updated);
+    var inList = state.lightboxList.filter(function (x) { return x.id === updated.id; })[0];
+    if (inList && inList !== target) Object.assign(inList, updated);
+    // If we are viewing an album and the photo was moved out of it, drop it from the visible grid.
+    if (!state.query && state.view === 'album' && state.albumId != null && updated.albumId !== state.albumId) {
+      state.photos = state.photos.filter(function (x) { return x.id !== updated.id; });
+      state.total = Math.max(0, state.total - 1);
+    }
+    // If we are viewing favorites and it was un-favorited, drop it.
+    if (!state.query && state.view === 'favorites' && !updated.isFavorite) {
+      state.photos = state.photos.filter(function (x) { return x.id !== updated.id; });
+      state.total = Math.max(0, state.total - 1);
+    }
+  }
+
+  async function toggleFavorite(photoId) {
+    var p = findPhoto(photoId);
+    if (!p) return;
+    var next = !p.isFavorite;
+    p.isFavorite = next;
+    var inLb = state.lightboxList.filter(function (x) { return x.id === p.id; })[0];
+    if (inLb) inLb.isFavorite = next;
+    if (!$('#lightbox').hidden && state.lightboxList[state.lightboxIndex] && state.lightboxList[state.lightboxIndex].id === p.id) updateLightboxFav();
+    if (next === false && !state.query && state.view === 'favorites') {
+      state.photos = state.photos.filter(function (x) { return x.id !== p.id; });
+      state.total = Math.max(0, state.total - 1);
+      state.lightboxList = state.lightboxList.filter(function (x) { return x.id !== p.id; });
+      if (!$('#lightbox').hidden) {
+        if (!state.lightboxList.length) closeLightbox();
+        else {
+          if (state.lightboxIndex >= state.lightboxList.length) state.lightboxIndex = state.lightboxList.length - 1;
+          renderLightbox();
+        }
+      }
+    }
+    renderGallery();
+    try {
+      var res = await api('/api/photos/' + p.id, { method: 'PATCH', body: { isFavorite: next } });
+      mergePhoto(res.photo);
+      updateHeader();
+      updateLightboxFav();
+    } catch (err) {
+      p.isFavorite = !next;
+      if (inLb) inLb.isFavorite = !next;
+      toast(err.message, 'err');
+      renderGallery();
+      updateLightboxFav();
+    }
+  }
+
+  function updateLightboxFav() {
+    var p = state.lightboxList[state.lightboxIndex];
+    var favBtn = $('#lb-fav');
+    if (!p || !favBtn) return;
+    favBtn.classList.toggle('active', !!p.isFavorite);
+    var use = favBtn.querySelector('use');
+    if (use) use.setAttribute('href', p.isFavorite ? '#i-heart-fill' : '#i-heart');
+  }
+
+  // -------------------------------------------------------------------------
+  // Lightbox
+  // -------------------------------------------------------------------------
+  function openLightbox(id) {
+    id = Number(id);
+    state.lightboxList = state.photos.slice();
+    state.lightboxIndex = -1;
+    for (var i = 0; i < state.lightboxList.length; i++) if (state.lightboxList[i].id === id) { state.lightboxIndex = i; break; }
+    if (state.lightboxIndex < 0) return;
+    var lb = $('#lightbox');
+    lb.hidden = false;
+    document.body.classList.add('no-scroll');
+    $('#lb-info').classList.remove('open');
+    renderLightbox();
+  }
+
+  function closeLightbox() {
+    var lb = $('#lightbox');
+    if (!lb || lb.hidden) return;
+    lb.hidden = true;
+    $('#lb-info').classList.remove('open');
+    document.body.classList.remove('no-scroll');
+    var img = $('#lb-img');
+    if (img) { img.removeAttribute('src'); }
+    state.lightboxIndex = -1;
+    state.lightboxList = [];
+  }
+
+  function formatLightboxMeta(p) {
+    var rows = '';
+    rows += '<dt>' + esc(t('dateLabel')) + '</dt><dd>' + esc(formatLongDate(p)) + '</dd>';
+    rows += '<dt>' + esc(t('sizeLabel')) + '</dt><dd>' + esc(formatBytes(p.sizeBytes)) + '</dd>';
+    if (p.width && p.height) rows += '<dt>' + esc(t('dimsLabel')) + '</dt><dd>' + esc(fmtNum(p.width) + ' × ' + fmtNum(p.height)) + '</dd>';
+    rows += '<dt>' + esc(t('addedOn')) + '</dt><dd>' + esc(formatDateTime(p.createdAt)) + '</dd>';
+    return rows;
+  }
+
+  function renderLightbox() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p) return;
+    var img = $('#lb-img');
+    var stage = $('#lb-stage');
+    stage.classList.remove('zoomed');
+    $('#lb-zoom').classList.remove('active');
+    var image = isImage(p);
+    img.style.display = image ? '' : 'none';
+    if (image) {
+      img.src = '/api/photos/' + p.id + '/file';
+      img.alt = p.filename;
+    }
+    var docPanel = $('#lb-doc');
+    if (!docPanel) {
+      docPanel = document.createElement('div');
+      docPanel.id = 'lb-doc';
+      docPanel.className = 'lb-doc';
+      stage.appendChild(docPanel);
+    }
+    docPanel.hidden = image;
+    if (!image) {
+      docPanel.innerHTML = '<div class="doc-tile lb-doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>' +
+        '<div class="lb-doc-name">' + esc(p.filename) + '</div>' +
+        '<a class="btn btn-primary" href="/api/photos/' + p.id + '/file?dl=1"><svg class="ico"><use href="#i-download"/></svg><span>' + esc(t('download')) + '</span></a>';
+    }
+    $('#lb-title').textContent = p.filename;
+    $('#lb-counter').textContent = fmtNum(state.lightboxIndex + 1) + ' ' + t('of') + ' ' + fmtNum(state.lightboxList.length);
+    updateLightboxFav();
+    var dl = $('#lb-download');
+    dl.setAttribute('href', '/api/photos/' + p.id + '/file?dl=1');
+    dl.setAttribute('download', p.filename);
+    var sel = $('#lb-album');
+    var opts = '<option value="">' + esc(t('noAlbum')) + '</option>';
+    state.albums.forEach(function (a) {
+      opts += '<option value="' + a.id + '"' + (p.albumId === a.id ? ' selected' : '') + '>' + esc((a.icon || '📁') + ' ' + albumName(a)) + '</option>';
+    });
+    sel.innerHTML = opts;
+    $('#lb-tags').value = (p.tags || []).join(', ');
+    $('#lb-caption').value = p.caption || '';
+    $('#lb-meta').innerHTML = formatLightboxMeta(p);
+    $('#lb-prev').disabled = state.lightboxIndex <= 0;
+    $('#lb-next').disabled = state.lightboxIndex >= state.lightboxList.length - 1;
+  }
+
+  function lightboxNav(delta) {
+    var next = state.lightboxIndex + delta;
+    if (next < 0 || next >= state.lightboxList.length) return;
+    state.lightboxIndex = next;
+    renderLightbox();
+  }
+
+  function toggleZoom() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p || !isImage(p)) return;
+    var stage = $('#lb-stage');
+    var on = stage.classList.toggle('zoomed');
+    $('#lb-zoom').classList.toggle('active', on);
+  }
+
+  async function saveLightboxInfo() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p) return;
+    var btn = $('#lb-save');
+    var albumVal = $('#lb-album').value;
+    var tags = $('#lb-tags').value.split(',');
+    var caption = $('#lb-caption').value;
+    setBusy(btn, true);
+    try {
+      var res = await api('/api/photos/' + p.id, {
+        method: 'PATCH',
+        body: { albumId: albumVal ? Number(albumVal) : null, tags: tags, caption: caption }
+      });
+      mergePhoto(res.photo);
+      renderLightbox();
+      renderGallery();
+      loadAlbums().catch(function () { /* ignore */ });
+      toast(t('saved'), 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy(btn, false);
+    }
+  }
+
+  async function deleteCurrentPhoto() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p) return;
+    var ok = await askConfirm(t('deleteConfirmTitle'), t('deleteConfirmText'), t('deleteBtn'));
+    if (!ok) return;
+    try {
+      await api('/api/photos/' + p.id, { method: 'DELETE' });
+      state.photos = state.photos.filter(function (x) { return x.id !== p.id; });
+      state.lightboxList.splice(state.lightboxIndex, 1);
+      state.total = Math.max(0, state.total - 1);
+      if (!state.lightboxList.length) {
+        closeLightbox();
+      } else {
+        if (state.lightboxIndex >= state.lightboxList.length) state.lightboxIndex = state.lightboxList.length - 1;
+        renderLightbox();
+      }
+      renderGallery();
+      loadAlbums().catch(function () { /* ignore */ });
+      toast(t('deleted'), 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Confirm modal
+  // -------------------------------------------------------------------------
+  function askConfirm(title, text, okLabel) {
+    return new Promise(function (resolve) {
+      $('#confirm-title').textContent = title;
+      $('#confirm-text').textContent = text;
+      var ok = $('#confirm-ok');
+      btnLabel(ok, okLabel || t('deleteBtn'));
+      state.confirmResolver = resolve;
+      $('#confirm-modal').hidden = false;
+    });
+  }
+  function resolveConfirm(val) {
+    $('#confirm-modal').hidden = true;
+    var r = state.confirmResolver;
+    state.confirmResolver = null;
+    if (r) r(val);
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings modal
+  // -------------------------------------------------------------------------
+  function openSettings() {
+    var s = state.status || {};
+    $('#set-bot').textContent = s.botUsername ? '@' + s.botUsername : '—';
+    $('#set-channel').textContent = s.channelTitle ? (s.channelTitle + (s.channelId ? ' · ' + s.channelId : '')) : '—';
+    $('#set-version').textContent = 'v' + (s.version || '1.0.0');
+    hideResult('#set-test-result');
+    hideResult('#set-pw-result');
+    hideResult('#set-import-result');
+    $('#set-current-pw').value = '';
+    $('#set-new-pw').value = '';
+    $('#settings-modal').hidden = false;
+    closeSidebar();
+  }
+
+  async function testConnection() {
+    var btn = $('#set-test');
+    var out = $('#set-test-result');
+    hideResult(out);
+    setBusy(btn, true);
+    btnLabel(btn, t('testing'));
+    try {
+      var res = await api('/api/settings/test', { method: 'POST' });
+      if (state.status) {
+        state.status.botUsername = res.botUsername;
+        state.status.channelTitle = res.channelTitle;
+        state.status.channelId = res.channelId || state.status.channelId;
+      }
+      $('#set-bot').textContent = '@' + res.botUsername;
+      if (res.channelTitle) $('#set-channel').textContent = res.channelTitle + (res.channelId ? ' · ' + res.channelId : '');
+      showResult(out, t('testOk') + ' — @' + res.botUsername + (res.channelTitle ? ' · ' + res.channelTitle : ''), true);
+    } catch (err) {
+      showResult(out, err.message, false);
+    } finally {
+      setBusy(btn, false);
+      btnLabel(btn, t('testConnection'));
+    }
+  }
+
+  async function changePassword(e) {
+    if (e) e.preventDefault();
+    var out = $('#set-pw-result');
+    hideResult(out);
+    var cur = $('#set-current-pw').value;
+    var next = $('#set-new-pw').value;
+    if (next.length < 8) { showResult(out, t('pwShort'), false); return; }
+    var btn = $('#set-password-form button[type="submit"]');
+    setBusy(btn, true);
+    try {
+      await api('/api/settings/password', { method: 'POST', body: { currentPassword: cur, newPassword: next } });
+      $('#set-current-pw').value = '';
+      $('#set-new-pw').value = '';
+      showResult(out, t('passwordUpdated'), true);
+    } catch (err) {
+      showResult(out, err.message, false);
+    } finally {
+      setBusy(btn, false);
+    }
+  }
+
+  async function exportIndex() {
+    var btn = $('#set-export');
+    setBusy(btn, true);
+    try {
+      var res = await fetch('/api/export', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('Request failed (' + res.status + ')');
+      var data = await res.json();
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'mori-album-index-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      toast(t('exportDone'), 'ok');
+    } catch (err) {
+      toast(err.message || String(err), 'err');
+    } finally {
+      setBusy(btn, false);
+    }
+  }
+
+  async function importIndexFile(file) {
+    var out = $('#set-import-result');
+    if (!file) return;
+    showResult(out, t('importing'), true);
+    try {
+      var text = await file.text();
+      var json = JSON.parse(text);
+      var res = await api('/api/import', { method: 'POST', body: json });
+      showResult(out, t('importDone', { a: fmtNum(res.albumsImported), p: fmtNum(res.photosImported) }), true);
+      await loadAlbums();
+      await loadPhotos(true);
+    } catch (err) {
+      showResult(out, err.message || String(err), false);
+    }
+  }
+
+  async function lockApp() {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    $('#settings-modal').hidden = true;
+    $('#album-modal').hidden = true;
+    closeLightbox();
+    state.photos = [];
+    state.albums = [];
+    state.total = 0;
+    state.query = '';
+    state.view = 'all';
+    state.albumId = null;
+    var si = $('#search-input'); if (si) si.value = '';
+    var sc = $('#search-clear'); if (sc) sc.hidden = true;
+    state.status = { setupComplete: true, authenticated: false, version: state.status && state.status.version };
+    showScreen('screen-login');
+    showLogin();
+  }
+
+  // -------------------------------------------------------------------------
+  // Album modal
+  // -------------------------------------------------------------------------
+  function renderEmojiRow() {
+    var row = $('#album-emoji-row');
+    if (!row) return;
+    row.innerHTML = EMOJIS.map(function (e) {
+      return '<button type="button" class="emoji-btn" data-emoji="' + e + '">' + e + '</button>';
+    }).join('');
+  }
+  function renderSwatchRow() {
+    var row = $('#album-swatch-row');
+    if (!row) return;
+    row.innerHTML = COLORS.map(function (c) {
+      return '<button type="button" class="swatch' + (c === state.albumColor ? ' active' : '') + '" data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>';
+    }).join('');
+  }
+
+  function openAlbumModal(album) {
+    state.editingAlbumId = album ? album.id : null;
+    state.albumColor = album && album.color ? album.color : '#0ea5e9';
+    $('#album-modal-title').textContent = album ? t('editAlbumTitle') : t('newAlbumTitle');
+    $('#album-name').value = album ? album.name : '';
+    $('#album-name-fa').value = album ? (album.nameFa || '') : '';
+    $('#album-icon').value = album ? (album.icon || '📁') : '📁';
+    renderEmojiRow();
+    renderSwatchRow();
+    hideError('#album-error');
+    $('#album-delete').hidden = !album;
+    $('#album-modal').hidden = false;
+    closeSidebar();
+    setTimeout(function () { $('#album-name').focus(); }, 50);
+  }
+
+  async function saveAlbum() {
+    var name = $('#album-name').value.trim();
+    var nameFa = $('#album-name-fa').value.trim();
+    var icon = $('#album-icon').value.trim() || '📁';
+    var color = state.albumColor || '#0ea5e9';
+    var errEl = $('#album-error');
+    hideError(errEl);
+    if (!name && !nameFa) { setError(errEl, t('albumNameRequired')); return; }
+    if (!name) name = nameFa;
+    var btn = $('#album-save');
+    setBusy(btn, true);
+    try {
+      var body = { name: name, nameFa: nameFa, icon: icon, color: color };
+      if (state.editingAlbumId) {
+        await api('/api/albums/' + state.editingAlbumId, { method: 'PATCH', body: body });
+      } else {
+        await api('/api/albums', { method: 'POST', body: body });
+      }
+      $('#album-modal').hidden = true;
+      await loadAlbums();
+      renderGallery();
+      toast(t('albumSaved'), 'ok');
+    } catch (err) {
+      setError(errEl, err.message);
+    } finally {
+      setBusy(btn, false);
+    }
+  }
+
+  async function deleteAlbumFromModal() {
+    var id = state.editingAlbumId;
+    if (!id) return;
+    var ok = await askConfirm(t('deleteAlbum'), t('deleteAlbumConfirm'), t('deleteBtn'));
+    if (!ok) return;
+    try {
+      await api('/api/albums/' + id, { method: 'DELETE' });
+      $('#album-modal').hidden = true;
+      if (state.view === 'album' && state.albumId === id) { state.view = 'all'; state.albumId = null; }
+      await loadAlbums();
+      await loadPhotos(true);
+      toast(t('albumDeleted'), 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Uploads
+  // -------------------------------------------------------------------------
+  function imageDims(file) {
+    return new Promise(function (resolve) {
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(file).then(function (bmp) {
+          var d = { width: bmp.width, height: bmp.height };
+          if (bmp.close) bmp.close();
+          resolve(d);
+        }).catch(function () { resolve(null); });
+        return;
+      }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { resolve({ width: img.naturalWidth, height: img.naturalHeight }); URL.revokeObjectURL(url); };
+      img.onerror = function () { resolve(null); URL.revokeObjectURL(url); };
+      img.src = url;
+    });
+  }
+
+  function xhrUpload(url, formData, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = function () {
+        var data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (e2) { data = null; }
+        if (xhr.status >= 200 && xhr.status < 300 && data) { resolve(data); return; }
+        var msg = (data && data.error) || (data && data.errors && data.errors[0] && data.errors[0].error) || ('Upload failed (HTTP ' + xhr.status + ')');
+        var err = new Error(msg);
+        err.status = xhr.status;
+        reject(err);
+      };
+      xhr.onerror = function () { reject(new Error(t('networkError'))); };
+      xhr.send(formData);
+    });
+  }
+
+  function renderTray() {
+    var tray = $('#upload-tray');
+    if (!tray) return;
+    if (!state.uploads.length) {
+      tray.hidden = true;
+      tray.innerHTML = '';
+      return;
+    }
+    tray.hidden = false;
+    var html = '<div class="tray-head"><span>' + esc(t('uploadTrayTitle')) + '</span>' +
+      '<button class="mini-btn" type="button" id="tray-clear" title="' + esc(t('close')) + '">' +
+      '<svg class="ico"><use href="#i-close"/></svg></button></div>';
+    state.uploads.forEach(function (u) {
+      var label = u.status === 'done' ? '✓ ' + t('uploaded') : (u.status === 'error' ? '✕ ' + t('failed') : t('uploading') + ' ' + u.pct + '%');
+      html += '<div class="tray-item ' + u.status + '" data-upload-id="' + u.id + '">' +
+        '<div class="tray-name">' + esc(u.name) + '</div>' +
+        '<div class="tray-state">' + esc(label) + '</div>' +
+        '<div class="tray-bar"><div class="tray-fill" style="width:' + u.pct + '%"></div></div>' +
+        (u.error ? '<div class="tray-err">' + esc(u.error) + '</div>' : '') +
+      '</div>';
+    });
+    tray.innerHTML = html;
+  }
+
+  function scheduleTrayCleanup() {
+    clearTimeout(state.trayTimer);
+    var busy = state.uploads.some(function (u) { return u.status === 'uploading'; });
+    if (busy) return;
+    state.trayTimer = setTimeout(function () {
+      state.uploads = [];
+      renderTray();
+    }, 8000);
+  }
+
+  function photoMatchesView(p) {
+    if (state.query) return false;
+    if (state.view === 'favorites') return false;
+    if (state.view === 'album') return p.albumId === state.albumId;
+    return true;
+  }
+
+  function resortPhotos() {
+    var byAdded = !state.query && state.view === 'recent';
+    state.photos.sort(function (a, b) {
+      if (byAdded) {
+        var ca = String(a.createdAt || ''), cb = String(b.createdAt || '');
+        if (ca !== cb) return ca < cb ? 1 : -1;
+        return b.id - a.id;
+      }
+      var da = dateKey(a), db = dateKey(b);
+      if (da !== db) return da < db ? 1 : -1;
+      return b.id - a.id;
+    });
+  }
+
+  async function processUpload(file, albumId) {
+    var item = { id: ++state.uploadSeq, name: file.name, pct: 0, status: 'uploading', error: '' };
+    state.uploads.push(item);
+    renderTray();
+    if (file.size > MAX_SIZE) {
+      item.status = 'error';
+      item.error = t('tooLargeFile', { name: file.name, size: (file.size / 1048576).toFixed(1) });
+      renderTray();
+      scheduleTrayCleanup();
+      return false;
+    }
+    var dims = null;
+    if (/^image\//i.test(file.type || '')) {
+      try { dims = await imageDims(file); } catch (e) { dims = null; }
+    }
+    var fd = new FormData();
+    fd.append('files', file, file.name);
+    if (albumId != null) fd.append('albumId', String(albumId));
+    fd.append('meta', JSON.stringify([{
+      width: dims ? dims.width : null,
+      height: dims ? dims.height : null,
+      takenDate: dateFromTimestamp(file.lastModified)
+    }]));
+    try {
+      var data = await xhrUpload('/api/photos/upload', fd, function (pct) {
+        item.pct = pct;
+        renderTray();
+      });
+      if (data.uploaded && data.uploaded.length) {
+        item.pct = 100;
+        item.status = 'done';
+        var photo = data.uploaded[0];
+        state.total += 1;
+        if (photoMatchesView(photo)) {
+          state.photos.unshift(photo);
+          resortPhotos();
+        }
+        renderGallery();
+        loadAlbums().catch(function () { /* ignore */ });
+        renderTray();
+        scheduleTrayCleanup();
+        return true;
+      }
+      item.status = 'error';
+      item.error = (data.errors && data.errors[0] && data.errors[0].error) || t('uploadFailed');
+    } catch (err) {
+      item.status = 'error';
+      item.error = err.message || String(err);
+      if (err.status === 401) { showLogin(); }
+    }
+    renderTray();
+    scheduleTrayCleanup();
+    return false;
+  }
+
+  function queueFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var albumId = (!state.query && state.view === 'album' && state.albumId != null) ? state.albumId : null;
+    var done = 0;
+    var okCount = 0;
+    var errCount = 0;
+    files.forEach(function (file) {
+      state.uploadQueue = state.uploadQueue.then(function () {
+        return processUpload(file, albumId).then(function (ok) {
+          done++;
+          if (ok) okCount++; else errCount++;
+          if (done === files.length) {
+            if (okCount) toast(t('uploadBatchDone', { n: fmtNum(okCount) }), 'ok');
+            if (errCount) toast(errCount === 1 ? t('uploadBatchErrorsOne') : t('uploadBatchErrors', { n: fmtNum(errCount) }), 'err');
+          }
+        });
+      }).catch(function () { /* keep the queue alive */ });
+    });
+  }
+
+  function showDrop(on) {
+    var el = $('#drop-overlay');
+    if (!el) return;
+    el.hidden = !on;
+  }
+
+  function hasFiles(e) {
+    if (!e.dataTransfer) return false;
+    var types = e.dataTransfer.types;
+    if (!types) return false;
+    for (var i = 0; i < types.length; i++) if (types[i] === 'Files') return true;
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Sidebar (mobile)
+  // -------------------------------------------------------------------------
+  function openSidebar() {
+    $('#sidebar').classList.add('open');
+    $('#sidebar-backdrop').classList.add('open');
+  }
+  function closeSidebar() {
+    var sb = $('#sidebar'), bd = $('#sidebar-backdrop');
+    if (sb) sb.classList.remove('open');
+    if (bd) bd.classList.remove('open');
+  }
+
+  function setLayout(layout) {
+    state.layout = layout === 'grid' ? 'grid' : 'masonry';
+    try { localStorage.setItem(LAYOUT_KEY, state.layout); } catch (e) { /* ignore */ }
+    $$('.seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
+    var g = $('#gallery');
+    if (g) g.className = 'gallery layout-' + state.layout;
+  }
+
+  // -------------------------------------------------------------------------
+  // Event wiring
+  // -------------------------------------------------------------------------
+  function bindEvents() {
+    // Login
+    $('#login-form').addEventListener('submit', doLogin);
+
+    // Wizard
+    $('#w1-verify').addEventListener('click', wizardVerifyBot);
+    $('#w1-token').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); wizardVerifyBot(); } });
+    $('#w2-detect').addEventListener('click', wizardDetect);
+    $('#w2-save').addEventListener('click', wizardSaveChannel);
+    $('#w2-channel').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); wizardSaveChannel(); } });
+    $('#w3-finish').addEventListener('click', wizardFinish);
+    $('#w3-confirm').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); wizardFinish(); } });
+
+    // Search
+    var searchTimer = null;
+    var searchInput = $('#search-input');
+    searchInput.addEventListener('input', function () {
+      var val = searchInput.value;
+      $('#search-clear').hidden = !val;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        state.query = val.trim();
+        loadPhotos(true);
+      }, 260);
+    });
+    $('#search-clear').addEventListener('click', function () {
+      searchInput.value = '';
+      $('#search-clear').hidden = true;
+      state.query = '';
+      loadPhotos(true);
+      searchInput.focus();
+    });
+
+    // Layout toggle
+    $$('.seg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { setLayout(btn.getAttribute('data-layout')); });
+    });
+
+    // Load more
+    $('#load-more').addEventListener('click', function () { loadPhotos(false); });
+
+    // Edit the album currently open
+    $('#edit-album-btn').addEventListener('click', function () {
+      var a = currentAlbum();
+      if (a) openAlbumModal(a);
+    });
+
+    // Upload input
+    $('#file-input').addEventListener('change', function () {
+      queueFiles(this.files);
+      this.value = '';
+    });
+
+    // Drag & drop
+    var dragDepth = 0;
+    window.addEventListener('dragenter', function (e) {
+      if (!hasFiles(e) || $('#screen-app').hidden) return;
+      e.preventDefault();
+      dragDepth++;
+      showDrop(true);
+    });
+    window.addEventListener('dragover', function (e) {
+      if (!hasFiles(e) || $('#screen-app').hidden) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('dragleave', function (e) {
+      if (!hasFiles(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) showDrop(false);
+    });
+    window.addEventListener('drop', function (e) {
+      if (!hasFiles(e) || $('#screen-app').hidden) return;
+      e.preventDefault();
+      dragDepth = 0;
+      showDrop(false);
+      queueFiles(e.dataTransfer.files);
+    });
+
+    // Sidebar backdrop
+    $('#sidebar-backdrop').addEventListener('click', closeSidebar);
+
+    // Gallery: image fallback (capture, because error does not bubble)
+    $('#gallery').addEventListener('error', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      var card = img.closest ? img.closest('.card') : null;
+      if (!card) return;
+      if (img.getAttribute('data-retry') !== '1') {
+        img.setAttribute('data-retry', '1');
+        img.src = '/api/photos/' + card.getAttribute('data-id') + '/file';
+      } else {
+        img.classList.add('broken');
+      }
+    }, true);
+
+    // Lightbox
+    $('#lb-close').addEventListener('click', closeLightbox);
+    $('#lb-prev').addEventListener('click', function () { lightboxNav(-1); });
+    $('#lb-next').addEventListener('click', function () { lightboxNav(1); });
+    $('#lb-fav').addEventListener('click', function () {
+      var p = state.lightboxList[state.lightboxIndex];
+      if (p) toggleFavorite(p.id);
+    });
+    $('#lb-zoom').addEventListener('click', toggleZoom);
+    $('#lb-info-btn').addEventListener('click', function () { $('#lb-info').classList.toggle('open'); });
+    $('#lb-info-close').addEventListener('click', function () { $('#lb-info').classList.remove('open'); });
+    $('#lb-save').addEventListener('click', saveLightboxInfo);
+    $('#lb-delete').addEventListener('click', deleteCurrentPhoto);
+    $('#lb-stage').addEventListener('click', function (e) {
+      if (e.target === this) { closeLightbox(); return; }
+      if (e.target && e.target.id === 'lb-img') toggleZoom();
+    });
+    $('#lb-img').addEventListener('error', function () {
+      var p = state.lightboxList[state.lightboxIndex];
+      if (!p) return;
+      toast(t('imageLoadError'), 'err');
+    });
+
+    // Settings
+    $('#set-test').addEventListener('click', testConnection);
+    $('#set-password-form').addEventListener('submit', changePassword);
+    $('#set-export').addEventListener('click', exportIndex);
+    $('#set-import-btn').addEventListener('click', function () { $('#set-import-file').click(); });
+    $('#set-import-file').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      this.value = '';
+      importIndexFile(f);
+    });
+
+    // Album modal
+    $('#album-save').addEventListener('click', saveAlbum);
+    $('#album-delete').addEventListener('click', deleteAlbumFromModal);
+    $('#album-emoji-row').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-emoji]') : null;
+      if (!b) return;
+      $('#album-icon').value = b.getAttribute('data-emoji');
+    });
+    $('#album-swatch-row').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-color]') : null;
+      if (!b) return;
+      state.albumColor = b.getAttribute('data-color');
+      renderSwatchRow();
+    });
+
+    // Confirm modal
+    $('#confirm-ok').addEventListener('click', function () { resolveConfirm(true); });
+    $('#confirm-cancel').addEventListener('click', function () { resolveConfirm(false); });
+
+    // Modal backdrops close on click outside the card
+    ['settings-modal', 'album-modal', 'confirm-modal'].forEach(function (id) {
+      var m = document.getElementById(id);
+      m.addEventListener('click', function (e) {
+        if (e.target !== m) return;
+        if (id === 'confirm-modal') resolveConfirm(false); else m.hidden = true;
+      });
+    });
+
+    // Global delegated clicks
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+
+      var closeBtn = target.closest('[data-close-modal]');
+      if (closeBtn) {
+        var mid = closeBtn.getAttribute('data-close-modal');
+        var mel = document.getElementById(mid);
+        if (mel) mel.hidden = true;
+        return;
+      }
+
+      if (target.closest('#tray-clear')) {
+        clearTimeout(state.trayTimer);
+        state.uploads = [];
+        renderTray();
+        return;
+      }
+
+      var viewBtn = target.closest('[data-view]');
+      if (viewBtn) {
+        setView(viewBtn.getAttribute('data-view'), null);
+        return;
+      }
+
+      var albumBtn = target.closest('[data-album-id]');
+      if (albumBtn) {
+        setView('album', Number(albumBtn.getAttribute('data-album-id')));
+        return;
+      }
+
+      var actionEl = target.closest('[data-action]');
+      if (!actionEl) return;
+      var action = actionEl.getAttribute('data-action');
+
+      if (action === 'toggle-theme') {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      } else if (action === 'toggle-lang') {
+        applyLang(isFa() ? 'en' : 'fa');
+      } else if (action === 'toggle-sidebar') {
+        if ($('#sidebar').classList.contains('open')) closeSidebar(); else openSidebar();
+      } else if (action === 'open-upload') {
+        $('#file-input').click();
+      } else if (action === 'lock') {
+        lockApp();
+      } else if (action === 'open-settings') {
+        openSettings();
+      } else if (action === 'new-album') {
+        openAlbumModal(null);
+      } else if (action === 'toggle-fav') {
+        var card = actionEl.closest('.card');
+        if (card) toggleFavorite(Number(card.getAttribute('data-id')));
+      } else if (action === 'open-photo') {
+        var card2 = actionEl.closest('.card');
+        if (card2) openLightbox(Number(card2.getAttribute('data-id')));
+      }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', function (e) {
+      var lb = $('#lightbox');
+      if (!lb.hidden) {
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+          if (e.key === 'Escape' && e.target.blur) e.target.blur();
+          return;
+        }
+        if (e.key === 'Escape') closeLightbox();
+        else if (e.key === 'ArrowLeft') lightboxNav(-1);
+        else if (e.key === 'ArrowRight') lightboxNav(1);
+        else if (e.key === 'f' || e.key === 'F') {
+          var fp = state.lightboxList[state.lightboxIndex];
+          if (fp) toggleFavorite(fp.id);
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (!$('#confirm-modal').hidden) resolveConfirm(false);
+        else if (!$('#album-modal').hidden) $('#album-modal').hidden = true;
+        else if (!$('#settings-modal').hidden) $('#settings-modal').hidden = true;
+        else closeSidebar();
+      }
+    });
+
+    // OS theme changes (only when the user has not picked one)
+    try {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) {
+        mq.addEventListener('change', function (ev) {
+          var stored = null;
+          try { stored = localStorage.getItem(THEME_KEY); } catch (er) { stored = null; }
+          if (!stored) applyTheme(ev.matches ? 'dark' : 'light');
+        });
+      }
+    } catch (e2) { /* ignore */ }
+
+    // Service worker (PWA) — https or localhost only
+    try {
+      var host = location.hostname;
+      var secure = location.protocol === 'https:' || host === 'localhost' || host === '127.0.0.1';
+      if ('serviceWorker' in navigator && secure) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () { /* ignore */ });
+        });
+      }
+    } catch (e3) { /* ignore */ }
+  }
+
+  function initPrefs() {
+    var storedLang = null, storedTheme = null, storedLayout = null;
+    try {
+      storedLang = localStorage.getItem(LANG_KEY);
+      storedTheme = localStorage.getItem(THEME_KEY);
+      storedLayout = localStorage.getItem(LAYOUT_KEY);
+    } catch (e) { /* ignore */ }
+    var nav = (navigator.language || 'en').toLowerCase();
+    state.lang = storedLang || (nav.indexOf('fa') === 0 ? 'fa' : 'en');
+    state.layout = storedLayout === 'grid' ? 'grid' : 'masonry';
+    var prefersDark = false;
+    try { prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e2) { prefersDark = false; }
+    state.theme = storedTheme || (prefersDark ? 'dark' : 'light');
+    applyTheme(state.theme);
+    applyLang(state.lang);
+  }
+
+  // Expose a tiny debug handle (no secrets, read-only helpers)
+  window.MoriAlbum = { state: state, refreshStatus: refreshStatus };
+
+  function boot() {
+    if (!location.pathname.endsWith('.html') && location.pathname !== '/' && location.pathname !== '') {
+      // still boot on any route
+    }
+    initPrefs();
+    bindEvents();
+    refreshStatus();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
