@@ -1,5 +1,5 @@
 /* Mori Album — service worker (app-shell cache only; private API is always network) */
-var CACHE_NAME = 'mori-album-shell-v3';
+var CACHE_NAME = 'mori-album-shell-v4';
 var SHELL = [
   '/',
   '/index.html',
@@ -7,8 +7,15 @@ var SHELL = [
   '/app.js',
   '/manifest.webmanifest',
   '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+  '/favicon.png',
+  '/favicon-32.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
   '/fonts/Vazirmatn.woff2',
   '/fonts/Inter-latin.woff2',
   '/fonts/Inter-latin-ext.woff2'
