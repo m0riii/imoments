@@ -1,5 +1,5 @@
 /**
- * Mori Album — Unlimited Private Cloud Photo Album
+ * iMoments (formerly Mori Album) — Unlimited Private Cloud Photo Album
  * Cloudflare Workers + D1 + a private Telegram channel (Bot API)
  *
  * Security model
