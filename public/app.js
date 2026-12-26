@@ -17,7 +17,7 @@
   var THEME_KEY = 'moriAlbumTheme';
   var LANG_KEY = 'moriAlbumLang';
   var LAYOUT_KEY = 'moriAlbumLayout';
-  var EMOJIS = ['📁', '📸', '🌄', '🧾', '💼', '🏡', '🖥️', '✈️', '🎉', '🍕', '🐾', '🎓', '💡', '🎵', '🚗', '🌱'];
+  var EMOJIS = ['📁', '📸', '🌄', '🧾', '💼', '🏡', '🖥️', '✈️', '🎉', '🎂', '🎈', '🍕', '🐾', '🎓', '💡', '🎵', '🚗', '🌊', '🏔️', '🥳', '🌱'];
   var COLORS = ['#0ea5e9', '#38bdf8', '#10b981', '#14b8a6', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#84cc16', '#64748b'];
 
   // -------------------------------------------------------------------------
@@ -138,10 +138,30 @@
       colorLabel: 'Color',
       saveAlbum: 'Save',
       deleteAlbum: 'Delete album',
-      deleteAlbumConfirm: 'Photos stay in your library — they just become unassigned.',
+      deleteAlbumConfirm: 'Your photos stay safe in All Photos and Telegram! They only become unassigned from this album.',
       albumNameRequired: 'Give the album a name.',
       albumSaved: 'Album saved.',
       albumDeleted: 'Album deleted.',
+      uploadTitle: 'Upload photos',
+      uploadModalHint: 'Pick the destination album, then choose your files.',
+      uploadAlbumLabel: 'Add to album',
+      uploadNoAlbum: 'No album / All Photos',
+      uploadChoose: 'Choose files',
+      moveToAlbum: 'Move to Album',
+      moveInstantHint: 'Saves instantly when you pick an album',
+      movedToAlbum: 'Moved to {album}',
+      removedFromAlbum: 'Removed from album',
+      moveNoAlbums: 'No albums yet — create one first.',
+      deckTabMonths: 'Months',
+      deckTabAlbums: 'Albums',
+      deckTabsLabel: 'Timeline and album decks',
+      albumsDeckKicker: 'ALBUM DECKS',
+      albumsDeckHint: 'Tap a deck to open its album · 📌 pins it to the front',
+      albumDeckOpen: 'Open album {name}',
+      pinAlbum: 'Pin album',
+      unpinAlbum: 'Unpin album',
+      albumPinned: 'Album pinned.',
+      albumUnpinned: 'Album unpinned.',
       viewMasonry: 'Masonry view',
       viewGrid: 'Grid view',
       loadMore: 'Load more',
@@ -296,10 +316,30 @@
       colorLabel: 'رنگ',
       saveAlbum: 'ذخیره',
       deleteAlbum: 'حذف آلبوم',
-      deleteAlbumConfirm: 'عکس‌ها در کتابخانه می‌مانند و فقط بدون آلبوم می‌شوند.',
+      deleteAlbumConfirm: 'عکس‌ها پاک نمی‌شن و تو همه عکس‌ها و تلگرام می‌مونن! فقط از این آلبوم جدا می‌شن.',
       albumNameRequired: 'یک نام برای آلبوم بنویس.',
       albumSaved: 'آلبوم ذخیره شد.',
       albumDeleted: 'آلبوم حذف شد.',
+      uploadTitle: 'بارگذاری عکس‌ها',
+      uploadModalHint: 'آلبوم مقصد را انتخاب کن، بعد فایل‌هایت را انتخاب کن.',
+      uploadAlbumLabel: 'افزودن به آلبوم',
+      uploadNoAlbum: 'بدون آلبوم / همه عکس‌ها',
+      uploadChoose: 'انتخاب فایل‌ها',
+      moveToAlbum: 'انتقال به آلبوم',
+      moveInstantHint: 'همین‌که آلبوم را انتخاب کنی فوری ذخیره می‌شود',
+      movedToAlbum: 'به «{album}» منتقل شد',
+      removedFromAlbum: 'از آلبوم خارج شد',
+      moveNoAlbums: 'هنوز آلبومی نیست — اول یکی بساز.',
+      deckTabMonths: 'ماه‌ها',
+      deckTabAlbums: 'آلبوم‌ها',
+      deckTabsLabel: 'خط زمانی و دسته‌های آلبوم',
+      albumsDeckKicker: 'دسته‌های آلبوم',
+      albumsDeckHint: 'روی هر دسته بزن تا آلبومش باز شود · 📌 به اول می‌چسباندش',
+      albumDeckOpen: 'باز کردن آلبوم {name}',
+      pinAlbum: 'سنجاق کردن آلبوم',
+      unpinAlbum: 'برداشتن سنجاق آلبوم',
+      albumPinned: 'آلبوم سنجاق شد.',
+      albumUnpinned: 'سنجاق آلبوم برداشته شد.',
       viewMasonry: 'نمای ستونی',
       viewGrid: 'نمای شبکه‌ای',
       loadMore: 'بیشتر',
@@ -355,11 +395,17 @@
     total: 0,
     monthLabels: {},
     pinnedMonths: [],
+    pinnedAlbums: [],
+    deckTab: 'months',
     loading: false,
     reqSeq: 0,
     view: 'all',
     albumId: null,
     query: '',
+    afterAlbumSave: null,
+    pendingUploadAlbumSet: false,
+    pendingUploadAlbumId: null,
+    movePhotoId: null,
     lightboxList: [],
     lightboxIndex: -1,
     uploads: [],
@@ -802,12 +848,36 @@
   async function loadAlbums() {
     var data = await api('/api/albums');
     state.albums = data.albums || [];
+    if (Array.isArray(data.pinnedAlbums)) {
+      var pin = [];
+      data.pinnedAlbums.forEach(function (x) {
+        var n = Number(x);
+        if (n > 0 && pin.indexOf(n) === -1) pin.push(n);
+      });
+      state.pinnedAlbums = pin;
+    }
     if (state.view === 'album' && state.albumId != null) {
       var still = state.albums.filter(function (a) { return a.id === state.albumId; })[0];
       if (!still) { state.view = 'all'; state.albumId = null; }
     }
     renderAlbumsNav();
     updateHeader();
+  }
+
+  function findAlbumById(id) {
+    id = Number(id);
+    for (var i = 0; i < state.albums.length; i++) if (state.albums[i].id === id) return state.albums[i];
+    return null;
+  }
+  function albumLabelById(id) {
+    var a = findAlbumById(id);
+    return a ? ((a.icon || '📁') + ' ' + albumName(a)) : '';
+  }
+  function isAlbumPinned(id) {
+    return state.pinnedAlbums.indexOf(Number(id)) !== -1;
+  }
+  function albumPinIndex(id) {
+    return state.pinnedAlbums.indexOf(Number(id));
   }
 
   function currentAlbum() {
@@ -829,11 +899,14 @@
     var activeView = state.query ? null : state.view;
     wrap.innerHTML = state.albums.map(function (a) {
       var active = activeView === 'album' && state.albumId === a.id;
-      return '<button class="nav-item' + (active ? ' active' : '') + '" type="button" data-album-id="' + a.id + '">' +
-        '<span class="album-emoji">' + esc(a.icon || '📁') + '</span>' +
-        '<span class="album-name">' + esc(albumName(a)) + '</span>' +
-        '<span class="nav-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
-      '</button>';
+      return '<div class="album-row' + (active ? ' active' : '') + '">' +
+        '<button class="nav-item' + (active ? ' active' : '') + '" type="button" data-album-id="' + a.id + '">' +
+          '<span class="album-emoji">' + esc(a.icon || '📁') + '</span>' +
+          '<span class="album-name">' + esc(albumName(a)) + '</span>' +
+          '<span class="nav-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
+        '</button>' +
+        '<button class="mini-btn album-row-edit" type="button" data-action="edit-album" data-album="' + a.id + '" title="' + esc(t('editAlbumTitle')) + '" aria-label="' + esc(t('editAlbumTitle')) + '"><svg class="ico"><use href="#i-pencil"/></svg></button>' +
+      '</div>';
     }).join('');
   }
 
@@ -845,7 +918,10 @@
       btn.classList.toggle('active', btn.getAttribute('data-view') === activeView);
     });
     $$('#albums-nav .nav-item').forEach(function (btn) {
-      btn.classList.toggle('active', activeView === 'album' && Number(btn.getAttribute('data-album-id')) === state.albumId);
+      var active = activeView === 'album' && Number(btn.getAttribute('data-album-id')) === state.albumId;
+      btn.classList.toggle('active', active);
+      var row = btn.closest ? btn.closest('.album-row') : null;
+      if (row) row.classList.toggle('active', active);
     });
     updateMobileNav();
   }
@@ -1026,6 +1102,9 @@
         '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
           '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
         '</button>' +
+        '<button class="card-move" type="button" data-action="quick-move" title="' + esc(t('moveToAlbum')) + '" aria-label="' + esc(t('moveToAlbum')) + '">' +
+          '<svg class="ico"><use href="#i-folder"/></svg>' +
+        '</button>' +
       '</div>' +
       '<div class="card-body" data-action="open-photo">' +
         '<div class="card-date">' + esc(formatShortDate(p)) + '</div>' +
@@ -1077,8 +1156,77 @@
     return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
   }
 
+  function albumDeckPicks(a) {
+    var list = (a && Array.isArray(a.previews)) ? a.previews : [];
+    var safe = list.filter(isBrowserSafeImage);
+    var images = list.filter(isImage);
+    return (safe.length ? safe : (images.length ? images : list)).filter(isImage).slice(0, 3);
+  }
+
+  function albumDeckHtml(a) {
+    var picks = albumDeckPicks(a);
+    var pinned = isAlbumPinned(a.id);
+    var isCurrent = !state.query && state.view === 'album' && state.albumId === a.id;
+    var count = a.count || 0;
+    var countText = count === 1 ? t('photoCountOne') : t('photoCount', { n: fmtNum(count) });
+    var emoji = a.icon || '📁';
+    var name = albumName(a);
+    var stack = '';
+    if (picks[2]) {
+      stack += '<span class="deck-card deck-left">' + deckMediaHtml(picks[1]) + '</span>';
+      stack += '<span class="deck-card deck-right">' + deckMediaHtml(picks[2]) + '</span>';
+    } else if (picks[1]) {
+      stack += '<span class="deck-card deck-left">' + deckMediaHtml(picks[1]) + '</span>';
+    }
+    if (picks[0]) {
+      stack += '<span class="deck-card deck-front">' + deckMediaHtml(picks[0]) + '</span>';
+    } else {
+      stack += '<span class="deck-card deck-front deck-empty"><span class="deck-empty-emoji" aria-hidden="true">' + esc(emoji) + '</span></span>';
+    }
+    var pinLabel = t(pinned ? 'unpinAlbum' : 'pinAlbum');
+    var aria = t('albumDeckOpen', { name: name }) + ' · ' + countText;
+    var badge = picks.length ? '<span class="deck-emoji-badge" aria-hidden="true">' + esc(emoji) + '</span>' : '';
+    return '<div class="deck-item album-deck-item' + (pinned ? ' is-pinned' : '') + (isCurrent ? ' is-current' : '') + '" data-album-deck="' + a.id + '">' +
+      '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
+      '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
+        '<span class="deck-stack has-' + (picks.length || 1) + '">' + badge + stack + '</span>' +
+        '<span class="deck-label">' +
+          '<span class="deck-month"><span class="deck-month-name" dir="auto">' + esc(name) + '</span></span>' +
+          '<span class="deck-pills">' +
+            '<span class="deck-count-pill">' + esc(countText) + '</span>' +
+          '</span>' +
+        '</span>' +
+      '</button>' +
+      '<span class="album-deck-tools">' +
+        '<button class="deck-tool-btn deck-pin-btn' + (pinned ? ' active' : '') + '" type="button" data-action="toggle-album-pin" data-album="' + a.id + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' + esc(pinLabel) + '" aria-label="' + esc(pinLabel) + '"><svg class="ico"><use href="#i-pin"/></svg></button>' +
+        '<button class="deck-tool-btn" type="button" data-action="edit-album" data-album="' + a.id + '" title="' + esc(t('editAlbumTitle')) + '" aria-label="' + esc(t('editAlbumTitle')) + '"><svg class="ico"><use href="#i-pencil"/></svg></button>' +
+      '</span>' +
+    '</div>';
+  }
+
+  function albumDeckTabHtml() {
+    var ordered = state.albums.slice().sort(function (a, b) {
+      var pa = albumPinIndex(a.id), pb = albumPinIndex(b.id);
+      if (pa !== pb) {
+        if (pa === -1) return 1;
+        if (pb === -1) return -1;
+        return pa - pb;
+      }
+      return (a.id || 0) - (b.id || 0);
+    });
+    var cards = ordered.map(albumDeckHtml).join('');
+    cards += '<div class="deck-item deck-new-item">' +
+      '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
+      '<button class="deck-new-btn" type="button" data-action="new-album" aria-label="' + esc(t('newAlbum')) + '" title="' + esc(t('newAlbum')) + '">' +
+        '<span class="deck-stack has-1"><span class="deck-card deck-front deck-new-card"><svg class="ico"><use href="#i-plus"/></svg></span></span>' +
+        '<span class="deck-label"><span class="deck-month">' + esc(t('newAlbum')) + '</span></span>' +
+      '</button>' +
+    '</div>';
+    return cards;
+  }
+
   function timelineDeckHtml(groups) {
-    var cards = '';
+    var monthCards = '';
     groups.forEach(function (g) {
       if (!g || !g.key || g.isDay) return;
       var safe = g.photos.filter(isBrowserSafeImage);
@@ -1103,7 +1251,7 @@
         tagHtml = '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>';
       }
       var aria = t('deckJump', { month: g.label }) + ' · ' + countText;
-      cards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
+      monthCards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
         '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
         '<span class="deck-stack has-' + picks.length + '">' + stack + '</span>' +
         '<span class="deck-label">' +
@@ -1112,9 +1260,23 @@
         '</span>' +
       '</button>';
     });
+    var hasMonths = !!monthCards;
+    var tab = state.deckTab === 'albums' ? 'albums' : 'months';
+    if (tab === 'months' && !hasMonths) tab = 'albums';
+    var isAlbums = tab === 'albums';
+    var cards = isAlbums ? albumDeckTabHtml() : monthCards;
     if (!cards) return '';
-    return '<section class="timeline-deck" aria-label="' + esc(t('timelineKicker')) + '">' +
-      '<div class="timeline-head"><span class="timeline-kicker">' + esc(t('timelineKicker')) + '</span><span class="timeline-hint">' + esc(t('timelineHint')) + '</span></div>' +
+    var kicker = isAlbums ? t('albumsDeckKicker') : t('timelineKicker');
+    var hint = isAlbums ? t('albumsDeckHint') : t('timelineHint');
+    var tabsHtml = '<div class="deck-tabs" role="tablist" aria-label="' + esc(t('deckTabsLabel')) + '">' +
+      '<button class="deck-tab' + (!isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (!isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="months">' + esc(t('deckTabMonths')) + '</button>' +
+      '<button class="deck-tab' + (isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="albums">' + esc(t('deckTabAlbums')) + '<span class="deck-tab-count">' + esc(fmtNum(state.albums.length)) + '</span></button>' +
+    '</div>';
+    return '<section class="timeline-deck' + (isAlbums ? ' is-albums-tab' : '') + '" aria-label="' + esc(kicker) + '">' +
+      '<div class="timeline-head">' +
+        '<div class="timeline-head-main"><span class="timeline-kicker">' + esc(kicker) + '</span><span class="timeline-hint">' + esc(hint) + '</span></div>' +
+        tabsHtml +
+      '</div>' +
       '<div class="timeline-scroll"><div class="timeline-track"><span class="timeline-rail" aria-hidden="true"></span>' + cards + '</div></div>' +
     '</section>';
   }
@@ -1480,11 +1642,9 @@
     dl.setAttribute('href', '/api/photos/' + p.id + '/file?dl=1');
     dl.setAttribute('download', p.filename);
     var sel = $('#lb-album');
-    var opts = '<option value="">' + esc(t('noAlbum')) + '</option>';
-    state.albums.forEach(function (a) {
-      opts += '<option value="' + a.id + '"' + (p.albumId === a.id ? ' selected' : '') + '>' + esc((a.icon || '📁') + ' ' + albumName(a)) + '</option>';
-    });
-    sel.innerHTML = opts;
+    fillAlbumSelect(sel, p.albumId == null ? null : p.albumId, true, t('noAlbum'));
+    var moveStatus = $('#lb-move-status');
+    if (moveStatus) moveStatus.hidden = true;
     $('#lb-tags').value = (p.tags || []).join(', ');
     $('#lb-caption').value = p.caption || '';
     $('#lb-meta').innerHTML = formatLightboxMeta(p);
@@ -1585,14 +1745,13 @@
     var p = state.lightboxList[state.lightboxIndex];
     if (!p) return;
     var btn = $('#lb-save');
-    var albumVal = $('#lb-album').value;
     var tags = $('#lb-tags').value.split(',');
     var caption = $('#lb-caption').value;
     setBusy(btn, true);
     try {
       var res = await api('/api/photos/' + p.id, {
         method: 'PATCH',
-        body: { albumId: albumVal ? Number(albumVal) : null, tags: tags, caption: caption }
+        body: { tags: tags, caption: caption }
       });
       mergePhoto(res.photo);
       renderLightbox();
@@ -1603,6 +1762,137 @@
       toast(err.message, 'err');
     } finally {
       setBusy(btn, false);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Move a photo between albums (1-tap: lightbox picker + card quick-move popover)
+  // ---------------------------------------------------------------------------
+  async function movePhotoToAlbum(photoId, albumId, source) {
+    var p = findPhoto(photoId);
+    if (!p) return false;
+    var target = (albumId == null || albumId === '') ? null : Number(albumId);
+    var prev = p.albumId == null ? null : p.albumId;
+    if (prev === target) return true;
+    try {
+      var res = await api('/api/photos/' + p.id, { method: 'PATCH', body: { albumId: target } });
+      mergePhoto(res.photo);
+      await loadAlbums();
+      var lbOpen = !$('#lightbox').hidden;
+      if (lbOpen) {
+        var movedOut = !state.query && state.view === 'album' && state.albumId != null && res.photo.albumId !== state.albumId;
+        if (movedOut) {
+          var idx = -1;
+          for (var i = 0; i < state.lightboxList.length; i++) if (state.lightboxList[i].id === res.photo.id) { idx = i; break; }
+          if (idx >= 0) state.lightboxList.splice(idx, 1);
+          if (!state.lightboxList.length) {
+            closeLightbox();
+          } else {
+            if (state.lightboxIndex >= state.lightboxList.length) state.lightboxIndex = state.lightboxList.length - 1;
+            else if (idx >= 0 && idx < state.lightboxIndex) state.lightboxIndex -= 1;
+            renderLightbox();
+          }
+        } else {
+          renderLightbox();
+        }
+      }
+      renderGallery();
+      var msg = res.photo.albumId == null ? t('removedFromAlbum') : t('movedToAlbum', { album: albumLabelById(res.photo.albumId) });
+      toast(msg, 'ok');
+      return true;
+    } catch (err) {
+      p.albumId = prev;
+      if (!$('#lightbox').hidden) renderLightbox();
+      renderGallery();
+      toast(err.message, 'err');
+      return false;
+    }
+  }
+
+  async function onLightboxAlbumChange() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p) return;
+    var sel = $('#lb-album');
+    if (!sel) return;
+    var target = sel.value === '' ? null : Number(sel.value);
+    var cur = p.albumId == null ? null : p.albumId;
+    if (cur === target) return;
+    sel.disabled = true;
+    var status = $('#lb-move-status');
+    if (status) status.hidden = false;
+    var ok = await movePhotoToAlbum(p.id, target, 'lightbox');
+    sel.disabled = false;
+    if (status) status.hidden = true;
+    if (!ok && !$('#lightbox').hidden) renderLightbox();
+  }
+
+  function closeMovePopover() {
+    var pop = $('#move-popover');
+    if (!pop) return;
+    pop.hidden = true;
+    pop.style.left = '';
+    pop.style.top = '';
+    state.movePhotoId = null;
+  }
+
+  function openMovePopover(photoId, anchor) {
+    var p = findPhoto(photoId);
+    var pop = $('#move-popover');
+    var list = $('#move-popover-list');
+    if (!p || !pop || !list) return;
+    state.movePhotoId = p.id;
+    var cur = p.albumId == null ? null : p.albumId;
+    var html = '<button class="move-option' + (cur == null ? ' is-current' : '') + '" type="button" data-move-album="">' +
+      '<span class="move-emoji" aria-hidden="true">🖼️</span>' +
+      '<span class="move-name">' + esc(t('uploadNoAlbum')) + '</span>' +
+      (cur == null ? '<svg class="ico ico-check"><use href="#i-check"/></svg>' : '') +
+    '</button>';
+    if (!state.albums.length) html += '<div class="move-empty">' + esc(t('moveNoAlbums')) + '</div>';
+    state.albums.forEach(function (a) {
+      var isCur = cur === a.id;
+      html += '<button class="move-option' + (isCur ? ' is-current' : '') + '" type="button" data-move-album="' + a.id + '">' +
+        '<span class="move-emoji" aria-hidden="true">' + esc(a.icon || '📁') + '</span>' +
+        '<span class="move-name" dir="auto">' + esc(albumName(a)) + '</span>' +
+        '<span class="move-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
+        (isCur ? '<svg class="ico ico-check"><use href="#i-check"/></svg>' : '') +
+      '</button>';
+    });
+    list.innerHTML = html;
+    pop.hidden = false;
+    if (window.innerWidth > 640) {
+      var r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 16, top: 16, bottom: 16 };
+      var pw = pop.offsetWidth || 260;
+      var ph = pop.offsetHeight || 280;
+      var left = Math.min(Math.max(10, r.left), Math.max(10, window.innerWidth - pw - 10));
+      var top = r.bottom + 8;
+      if (top + ph > window.innerHeight - 10) top = Math.max(10, r.top - ph - 8);
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    } else {
+      pop.style.left = '';
+      pop.style.top = '';
+    }
+  }
+
+  async function toggleAlbumPin(albumId, btn) {
+    var id = Number(albumId);
+    if (!id || (btn && btn.disabled)) return;
+    var next = !isAlbumPinned(id);
+    if (btn) btn.disabled = true;
+    try {
+      var res = await api('/api/album-pin', { method: 'POST', body: { albumId: id, pinned: next } });
+      if (res && Array.isArray(res.pinnedAlbums)) {
+        state.pinnedAlbums = res.pinnedAlbums.map(Number).filter(function (x) { return x > 0; });
+      } else if (next) {
+        if (!isAlbumPinned(id)) state.pinnedAlbums.unshift(id);
+      } else {
+        state.pinnedAlbums = state.pinnedAlbums.filter(function (x) { return x !== id; });
+      }
+      renderGallery();
+      toast(t(next ? 'albumPinned' : 'albumUnpinned'), 'ok');
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      toast(err.message, 'err');
     }
   }
 
@@ -1789,6 +2079,15 @@
     }).join('');
   }
 
+  function closeAlbumModal(returnToUpload) {
+    var modal = $('#album-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    var wasUpload = state.afterAlbumSave === 'upload';
+    state.afterAlbumSave = null;
+    if (wasUpload && returnToUpload !== false) openUploadModal();
+  }
+
   function openAlbumModal(album) {
     state.editingAlbumId = album ? album.id : null;
     state.albumColor = album && album.color ? album.color : '#0ea5e9';
@@ -1818,14 +2117,24 @@
     setBusy(btn, true);
     try {
       var body = { name: name, nameFa: nameFa, icon: icon, color: color };
+      var isNew = !state.editingAlbumId;
+      var res;
       if (state.editingAlbumId) {
-        await api('/api/albums/' + state.editingAlbumId, { method: 'PATCH', body: body });
+        res = await api('/api/albums/' + state.editingAlbumId, { method: 'PATCH', body: body });
       } else {
-        await api('/api/albums', { method: 'POST', body: body });
+        res = await api('/api/albums', { method: 'POST', body: body });
       }
+      var savedId = res && res.album ? res.album.id : state.editingAlbumId;
       $('#album-modal').hidden = true;
+      var wasUpload = state.afterAlbumSave === 'upload';
+      state.afterAlbumSave = null;
       await loadAlbums();
-      renderGallery();
+      if (wasUpload) {
+        openUploadModal(isNew ? savedId : null);
+      } else {
+        if (isNew) state.deckTab = 'albums';
+        renderGallery();
+      }
       toast(t('albumSaved'), 'ok');
     } catch (err) {
       setError(errEl, err.message);
@@ -1841,10 +2150,13 @@
     if (!ok) return;
     try {
       await api('/api/albums/' + id, { method: 'DELETE' });
-      $('#album-modal').hidden = true;
       if (state.view === 'album' && state.albumId === id) { state.view = 'all'; state.albumId = null; }
+      var wasUpload = state.afterAlbumSave === 'upload';
+      state.afterAlbumSave = null;
+      $('#album-modal').hidden = true;
       await loadAlbums();
       await loadPhotos(true);
+      if (wasUpload) openUploadModal(); else renderGallery();
       toast(t('albumDeleted'), 'ok');
     } catch (err) {
       toast(err.message, 'err');
@@ -1854,6 +2166,28 @@
   // -------------------------------------------------------------------------
   // Uploads
   // -------------------------------------------------------------------------
+  function fillAlbumSelect(sel, selectedId, includeNone, noneLabel) {
+    if (!sel) return;
+    var cur = selectedId == null || selectedId === '' ? '' : String(selectedId);
+    var opts = '';
+    if (includeNone) opts += '<option value="">' + esc(noneLabel || t('noAlbum')) + '</option>';
+    state.albums.forEach(function (a) {
+      opts += '<option value="' + a.id + '"' + (String(a.id) === cur ? ' selected' : '') + '>' + esc((a.icon || '📁') + ' ' + albumName(a)) + '</option>';
+    });
+    sel.innerHTML = opts;
+    sel.value = cur;
+  }
+
+  function openUploadModal(preselectId) {
+    var sel = $('#upload-album');
+    if (!sel) return;
+    var def = preselectId != null ? Number(preselectId) : ((!state.query && state.view === 'album' && state.albumId != null) ? state.albumId : null);
+    fillAlbumSelect(sel, def, true, t('uploadNoAlbum'));
+    sel.value = def != null ? String(def) : '';
+    state.pendingUploadAlbumSet = false;
+    $('#upload-modal').hidden = false;
+  }
+
   function imageDims(file) {
     return new Promise(function (resolve) {
       if (typeof createImageBitmap === 'function') {
@@ -2231,10 +2565,12 @@
     return false;
   }
 
-  function queueFiles(fileList) {
+  function queueFiles(fileList, albumIdArg) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
-    var albumId = (!state.query && state.view === 'album' && state.albumId != null) ? state.albumId : null;
+    var albumId;
+    if (albumIdArg !== undefined) albumId = albumIdArg == null ? null : Number(albumIdArg);
+    else albumId = (!state.query && state.view === 'album' && state.albumId != null) ? state.albumId : null;
     var done = 0;
     var okCount = 0;
     var errCount = 0;
@@ -2384,7 +2720,9 @@
 
     // Upload input
     $('#file-input').addEventListener('change', function () {
-      queueFiles(this.files);
+      var arg = state.pendingUploadAlbumSet ? state.pendingUploadAlbumId : undefined;
+      state.pendingUploadAlbumSet = false;
+      queueFiles(this.files, arg);
       this.value = '';
     });
 
@@ -2478,6 +2816,29 @@
         e.preventDefault();
         e.stopPropagation();
         scrollToMonth(el.getAttribute('data-month'));
+      } else if (action === 'deck-tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        state.deckTab = el.getAttribute('data-tab') === 'albums' ? 'albums' : 'months';
+        renderGallery();
+      } else if (action === 'open-album') {
+        e.preventDefault();
+        e.stopPropagation();
+        setView('album', Number(el.getAttribute('data-album')));
+      } else if (action === 'toggle-album-pin') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleAlbumPin(el.getAttribute('data-album'), el);
+      } else if (action === 'edit-album') {
+        e.preventDefault();
+        e.stopPropagation();
+        var eaDeck = findAlbumById(el.getAttribute('data-album'));
+        if (eaDeck) openAlbumModal(eaDeck);
+      } else if (action === 'quick-move') {
+        e.preventDefault();
+        e.stopPropagation();
+        var moveCard = el.closest('.card');
+        if (moveCard) openMovePopover(Number(moveCard.getAttribute('data-id')), el);
       } else if (action === 'retry-image') {
         e.preventDefault();
         e.stopPropagation();
@@ -2511,6 +2872,7 @@
     $('#lb-zoom').addEventListener('click', toggleZoom);
     $('#lb-info-btn').addEventListener('click', function () { $('#lb-info').classList.toggle('open'); });
     $('#lb-info-close').addEventListener('click', function () { $('#lb-info').classList.remove('open'); });
+    $('#lb-album').addEventListener('change', onLightboxAlbumChange);
     $('#lb-save').addEventListener('click', saveLightboxInfo);
     $('#lb-delete').addEventListener('click', deleteCurrentPhoto);
     $('#lb-del').addEventListener('click', deleteCurrentPhoto);
@@ -2537,6 +2899,31 @@
       importIndexFile(f);
     });
 
+    // Upload modal
+    $('#upload-choose').addEventListener('click', function () {
+      var sel = $('#upload-album');
+      var v = sel ? sel.value : '';
+      state.pendingUploadAlbumSet = true;
+      state.pendingUploadAlbumId = v ? Number(v) : null;
+      $('#upload-modal').hidden = true;
+      $('#file-input').click();
+    });
+    $('#upload-new-album').addEventListener('click', function () {
+      state.afterAlbumSave = 'upload';
+      $('#upload-modal').hidden = true;
+      openAlbumModal(null);
+    });
+
+    // Move popover
+    $('#move-popover-close').addEventListener('click', closeMovePopover);
+    window.addEventListener('resize', function () { if (!$('#move-popover').hidden) closeMovePopover(); });
+    window.addEventListener('scroll', function (e) {
+      var pop = $('#move-popover');
+      if (!pop || pop.hidden) return;
+      if (e.target && e.target.closest && e.target.closest('#move-popover')) return;
+      closeMovePopover();
+    }, true);
+
     // Album modal
     $('#album-save').addEventListener('click', saveAlbum);
     $('#album-delete').addEventListener('click', deleteAlbumFromModal);
@@ -2557,11 +2944,13 @@
     $('#confirm-cancel').addEventListener('click', function () { resolveConfirm(false); });
 
     // Modal backdrops close on click outside the card
-    ['settings-modal', 'album-modal', 'confirm-modal'].forEach(function (id) {
+    ['settings-modal', 'album-modal', 'confirm-modal', 'upload-modal'].forEach(function (id) {
       var m = document.getElementById(id);
       m.addEventListener('click', function (e) {
         if (e.target !== m) return;
-        if (id === 'confirm-modal') resolveConfirm(false); else m.hidden = true;
+        if (id === 'confirm-modal') resolveConfirm(false);
+        else if (id === 'album-modal') closeAlbumModal();
+        else m.hidden = true;
         if (id === 'settings-modal') updateMobileNav();
       });
     });
@@ -2574,10 +2963,28 @@
       var closeBtn = target.closest('[data-close-modal]');
       if (closeBtn) {
         var mid = closeBtn.getAttribute('data-close-modal');
-        var mel = document.getElementById(mid);
-        if (mel) mel.hidden = true;
+        if (mid === 'album-modal') {
+          closeAlbumModal();
+        } else {
+          var mel = document.getElementById(mid);
+          if (mel) mel.hidden = true;
+        }
         if (mid === 'settings-modal') updateMobileNav();
         return;
+      }
+
+      var moveOpt = target.closest('#move-popover [data-move-album]');
+      if (moveOpt) {
+        e.preventDefault();
+        var mv = moveOpt.getAttribute('data-move-album');
+        var mpid = state.movePhotoId;
+        $$('#move-popover-list .move-option').forEach(function (b) { b.disabled = true; });
+        movePhotoToAlbum(mpid, mv === '' ? null : Number(mv), 'popover').then(function () { closeMovePopover(); });
+        return;
+      }
+      if (!$('#move-popover').hidden) {
+        if (target.closest('#move-popover')) return;
+        closeMovePopover();
       }
 
       if (target.closest('#tray-clear')) {
@@ -2616,13 +3023,16 @@
         var mobileSearch = $('#search-input');
         if (mobileSearch) setTimeout(function () { mobileSearch.focus(); }, 160);
       } else if (action === 'open-upload') {
-        $('#file-input').click();
+        openUploadModal();
       } else if (action === 'lock') {
         lockApp();
       } else if (action === 'open-settings') {
         openSettings();
       } else if (action === 'new-album') {
         openAlbumModal(null);
+      } else if (action === 'edit-album') {
+        var eaBtn = findAlbumById(actionEl.getAttribute('data-album'));
+        if (eaBtn) openAlbumModal(eaBtn);
       } else if (action === 'toggle-fav') {
         var card = actionEl.closest('.card');
         if (card) toggleFavorite(Number(card.getAttribute('data-id')));
@@ -2652,8 +3062,10 @@
       }
       if (e.key === 'Escape') {
         if (!$('#confirm-modal').hidden) resolveConfirm(false);
-        else if (!$('#album-modal').hidden) $('#album-modal').hidden = true;
+        else if (!$('#album-modal').hidden) closeAlbumModal();
+        else if (!$('#upload-modal').hidden) $('#upload-modal').hidden = true;
         else if (!$('#settings-modal').hidden) { $('#settings-modal').hidden = true; updateMobileNav(); }
+        else if (!$('#move-popover').hidden) closeMovePopover();
         else closeSidebar();
       }
     });
