@@ -952,14 +952,15 @@
 
   function photoCardHtml(p) {
     var chip = cardChip(p);
+    var image = isImage(p);
     var media;
-    if (isImage(p)) {
+    if (image) {
       media = '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
     return '<article class="card" data-id="' + p.id + '">' +
-      '<div class="card-media" data-action="open-photo">' + media +
+      '<div class="card-media' + (image ? ' is-loading' : '') + '" data-action="open-photo">' + media +
         '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
           '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
         '</button>' +
@@ -1149,8 +1150,51 @@
       out += '<div class="masonry">' + g.photos.map(photoCardHtml).join('') + '</div></section>';
     });
     gallery.innerHTML = out;
+    markLoadedMedia(gallery);
     var more = $('#load-more');
     if (more) more.hidden = !(state.photos.length < state.total);
+  }
+
+  // Image loading states: shimmer while loading -> fade in on load -> retry tile if it still fails
+  function markLoadedMedia(root) {
+    if (!root) return;
+    $$('.card-media.is-loading img', root).forEach(function (img) {
+      if (img.complete && img.naturalWidth > 0) markMediaLoaded(img);
+    });
+  }
+
+  function markMediaLoaded(img) {
+    var media = img && img.closest ? img.closest('.card-media') : null;
+    if (media) { media.classList.remove('is-loading'); media.classList.add('is-loaded'); }
+  }
+
+  function markMediaBroken(img, card) {
+    var media = img.closest ? img.closest('.card-media') : null;
+    img.classList.add('broken');
+    if (!media) return;
+    media.classList.remove('is-loading', 'is-loaded');
+    media.classList.add('is-broken');
+    if (media.querySelector('.card-media-fallback')) return;
+    var fb = document.createElement('div');
+    fb.className = 'card-media-fallback';
+    fb.innerHTML = '<svg class="ico"><use href="#i-image"/></svg><span>' + esc(t('imageLoadError')) + '</span>' +
+      '<button class="card-media-retry" type="button" data-action="retry-image"><svg class="ico"><use href="#i-refresh"/></svg><span>' + esc(t('retry')) + '</span></button>';
+    media.appendChild(fb);
+  }
+
+  function retryCardImage(btn) {
+    var card = btn && btn.closest ? btn.closest('.card') : null;
+    if (!card) return;
+    var media = card.querySelector('.card-media');
+    var img = card.querySelector('.card-media img');
+    if (!media || !img) return;
+    img.classList.remove('broken');
+    img.setAttribute('data-retry', '0');
+    media.classList.remove('is-broken');
+    media.classList.add('is-loading');
+    var fb = media.querySelector('.card-media-fallback');
+    if (fb) fb.remove();
+    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?thumb=1&r=' + Date.now();
   }
 
   function findPhoto(id) {
@@ -1971,27 +2015,35 @@
     // Sidebar backdrop
     $('#sidebar-backdrop').addEventListener('click', closeSidebar);
 
-    // Gallery: image fallback (capture, because error does not bubble)
+    // Gallery: image fade-in + resilient retry (capture, because load/error do not bubble)
+    $('#gallery').addEventListener('load', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      markMediaLoaded(img);
+    }, true);
     $('#gallery').addEventListener('error', function (e) {
       var img = e.target;
       if (!img || img.tagName !== 'IMG') return;
       var card = img.closest ? img.closest('.card') : null;
       if (!card) return;
-      if (img.getAttribute('data-retry') !== '1') {
-        img.setAttribute('data-retry', '1');
-        img.src = '/api/photos/' + card.getAttribute('data-id') + '/file';
+      var id = card.getAttribute('data-id');
+      var media = img.closest ? img.closest('.card-media') : null;
+      var attempt = Number(img.getAttribute('data-retry') || '0') + 1;
+      if (attempt <= 2) {
+        img.setAttribute('data-retry', String(attempt));
+        // 1st retry: the thumbnail again with a cache-buster; 2nd retry: the original file
+        // (in case the Telegram thumbnail is missing or several thumbs raced at once).
+        var url = attempt === 1
+          ? '/api/photos/' + id + '/file?thumb=1&r=' + attempt
+          : '/api/photos/' + id + '/file?r=' + attempt;
+        var delay = attempt === 1 ? 450 : 950;
+        if (media) media.classList.add('is-loading');
+        setTimeout(function () {
+          if (!document.body.contains(img)) return;
+          img.src = url;
+        }, delay);
       } else {
-        img.classList.add('broken');
-        var media = img.closest ? img.closest('.card-media') : null;
-        if (media) {
-          media.classList.add('is-broken');
-          if (!media.querySelector('.card-media-fallback')) {
-            var fb = document.createElement('div');
-            fb.className = 'card-media-fallback';
-            fb.innerHTML = '<svg class="ico"><use href="#i-image"/></svg><span>' + esc(t('imageLoadError')) + '</span>';
-            media.appendChild(fb);
-          }
-        }
+        markMediaBroken(img, card);
       }
     }, true);
 
@@ -2016,6 +2068,10 @@
         e.preventDefault();
         e.stopPropagation();
         toggleMonthPin(el);
+      } else if (action === 'retry-image') {
+        e.preventDefault();
+        e.stopPropagation();
+        retryCardImage(el);
       }
     });
     $('#gallery').addEventListener('keydown', function (e) {
