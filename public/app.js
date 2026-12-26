@@ -1,11 +1,19 @@
 /* ==========================================================================
-   Mori Album — front-end (vanilla JS, no build step, no dependencies)
+   iMoments (formerly Mori Album) — front-end (vanilla JS, no build step)
    ========================================================================== */
 (function () {
   'use strict';
 
   var MAX_SIZE = 20 * 1024 * 1024; // Telegram Bot API getFile download limit
   var PAGE_SIZE = 120;
+  // iPhone photo compatibility: HEIC/HEIF and TIFF/TIF are converted to JPEG client-side.
+  var HEIC_MIME_RE = /^image\/(heic|heif)(-sequence)?$/i;
+  var TIFF_MIME_RE = /^image\/(tiff?|x-tiff|x-tif)$/i;
+  var HEIC_LOADER = '/heic-to-loader.js'; // ES module that lazy-imports the CSP-safe heic-to build from jsDelivr
+  var PAKO_CDN = 'https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js';
+  var UTIF_CDN = 'https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js';
+  var CONVERT_MAX_DIM = 4096;   // keep full resolution up to 4096px on the long edge
+  var CONVERT_QUALITY = 0.9;
   var THEME_KEY = 'moriAlbumTheme';
   var LANG_KEY = 'moriAlbumLang';
   var LAYOUT_KEY = 'moriAlbumLayout';
@@ -39,7 +47,7 @@
       unlock: 'Unlock',
       unlocking: 'Unlocking…',
       loginEmpty: 'Enter your password.',
-      wizardTitle: 'Set up Mori Album',
+      wizardTitle: 'Set up iMoments',
       wizardSub: 'Three quick steps — about 2 minutes. Your photos go straight to your own private Telegram channel.',
       step1Title: 'Connect your Telegram bot',
       step1Guide: '1. Open @BotFather on Telegram and send /newbot (or /token for an existing bot).<br>2. Copy the token it gives you and paste it below.',
@@ -165,6 +173,8 @@
       uploadBatchDone: '{n} uploaded to Telegram Cloud.',
       uploadBatchErrors: '{n} files could not be uploaded.',
       uploadBatchErrorsOne: '1 file could not be uploaded.',
+      convertingPhoto: 'Converting photo (HEIC/TIFF) to JPEG…',
+      convertFallback: 'Couldn’t convert “{name}” to JPEG — uploading the original file instead.',
       imageLoadError: 'Could not load this image.',
       dropTitle: 'Drop to upload to Telegram Cloud',
       dropSub: 'Original quality · 20 MB max per file',
@@ -195,7 +205,7 @@
       unlock: 'باز کردن',
       unlocking: 'در حال باز کردن…',
       loginEmpty: 'گذرواژه را وارد کن.',
-      wizardTitle: 'راه‌اندازی Mori Album',
+      wizardTitle: 'راه‌اندازی iMoments',
       wizardSub: 'سه قدم سریع، حدود دو دقیقه. عکس‌ها مستقیم به کانال خصوصی تلگرام خودت می‌روند.',
       step1Title: 'ربات تلگرام را وصل کن',
       step1Guide: '۱. در تلگرام <span dir="ltr">@BotFather</span> را باز کن و <span dir="ltr">/newbot</span> بفرست (یا برای ربات قبلی <span dir="ltr">/token</span>).<br>۲. توکنی که می‌دهد را کپی کن و پایین بچسبان.',
@@ -321,6 +331,8 @@
       uploadBatchDone: '{n} فایل در ابر تلگرام ذخیره شد.',
       uploadBatchErrors: '{n} فایل بارگذاری نشد.',
       uploadBatchErrorsOne: '۱ فایل بارگذاری نشد.',
+      convertingPhoto: 'در حال تبدیل عکس به JPEG…',
+      convertFallback: 'تبدیل «{name}» به JPEG ممکن نشد — فایل اصلی بارگذاری می‌شود.',
       imageLoadError: 'این عکس بارگذاری نشد.',
       dropTitle: 'رها کن تا در ابر تلگرام ذخیره شود',
       dropSub: 'کیفیت اصلی · حداکثر ۲۰ مگابایت برای هر فایل',
@@ -353,6 +365,7 @@
     uploads: [],
     uploadSeq: 0,
     uploadQueue: Promise.resolve(),
+    lastConvertToastAt: 0,
     batchSeq: 0,
     trayTimer: null,
     wizard: { botUsername: '', channelId: '', channelTitle: '' },
@@ -771,6 +784,7 @@
     showScreen('screen-app');
     applyLang(state.lang);
     syncTopbarHeight();
+    syncAppHeight();
     var s = state.status || {};
     var setBot = $('#set-bot');
     if (setBot) setBot.textContent = s.botUsername ? '@' + s.botUsername : '—';
@@ -939,7 +953,17 @@
   // Gallery rendering
   // -------------------------------------------------------------------------
   function isImage(p) {
-    return /^image\//i.test(p.mimeType || '') || /\.(png|jpe?g|gif|webp|bmp|avif|svg|heic|heif)$/i.test(p.filename || '');
+    return /^image\//i.test(p.mimeType || '') || /\.(png|jpe?g|gif|webp|bmp|avif|svg|heic|heif|tiff?)$/i.test(p.filename || '');
+  }
+  // Photos every browser can render directly (JPEG/PNG/WebP/GIF/AVIF/SVG).
+  // HEIC/HEIF and TIFF are decoded by Safari only, so they must never be preferred for the 3D deck previews.
+  function isBrowserSafeImage(p) {
+    if (!isImage(p)) return false;
+    var mime = String(p.mimeType || '').toLowerCase();
+    var name = String(p.filename || '');
+    if (HEIC_MIME_RE.test(mime) || TIFF_MIME_RE.test(mime)) return false;
+    if (/\.(heic|heif|tiff?)$/i.test(name)) return false;
+    return true;
   }
   function extLabel(p) {
     var m = /\.([a-z0-9]{2,5})$/i.exec(p.filename || '');
@@ -1045,7 +1069,10 @@
 
   function deckMediaHtml(p) {
     if (isImage(p)) {
-      return '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="eager" decoding="async">';
+      // alt is intentionally empty: if the thumbnail fails, CSS swaps in the frosted photo-icon fallback
+      // instead of raw browser alt text across the glass card.
+      return '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="" loading="eager" decoding="async" aria-hidden="true">' +
+        '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>';
     }
     return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
   }
@@ -1054,8 +1081,9 @@
     var cards = '';
     groups.forEach(function (g) {
       if (!g || !g.key || g.isDay) return;
+      var safe = g.photos.filter(isBrowserSafeImage);
       var images = g.photos.filter(isImage);
-      var picks = (images.length ? images : g.photos).slice(0, 3);
+      var picks = (safe.length ? safe : (images.length ? images : g.photos)).slice(0, 3);
       if (!picks.length) return;
       var pinned = isMonthPinned(g.key);
       var custom = monthLabelFor(g.key);
@@ -1264,7 +1292,11 @@
       if (img.complete && img.naturalWidth > 0) markMediaLoaded(img);
     });
     $$('.deck-card img', root).forEach(function (img) {
-      if (img.complete && img.naturalWidth > 0 && img.closest) img.closest('.deck-card').classList.add('is-loaded');
+      if (img.complete && img.naturalWidth > 0 && img.closest) {
+        img.closest('.deck-card').classList.add('is-loaded');
+      } else if (img.complete && img.naturalWidth === 0 && img.closest) {
+        img.closest('.deck-card').classList.add('is-error', 'is-broken');
+      }
     });
   }
 
@@ -1692,7 +1724,7 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = 'mori-album-index-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.download = 'imoments-index-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1875,7 +1907,7 @@
       '<button class="mini-btn" type="button" id="tray-clear" title="' + esc(t('close')) + '">' +
       '<svg class="ico"><use href="#i-close"/></svg></button></div>';
     state.uploads.forEach(function (u) {
-      var label = u.status === 'done' ? '✓ ' + t('uploaded') : (u.status === 'error' ? '✕ ' + t('failed') : t('uploading') + ' ' + u.pct + '%');
+      var label = u.status === 'done' ? '✓ ' + t('uploaded') : (u.status === 'error' ? '✕ ' + t('failed') : (u.status === 'converting' ? t('convertingPhoto') : t('uploading') + ' ' + u.pct + '%'));
       html += '<div class="tray-item ' + u.status + '" data-upload-id="' + u.id + '">' +
         '<div class="tray-name">' + esc(u.name) + '</div>' +
         '<div class="tray-state">' + esc(label) + '</div>' +
@@ -1888,7 +1920,7 @@
 
   function scheduleTrayCleanup() {
     clearTimeout(state.trayTimer);
-    var busy = state.uploads.some(function (u) { return u.status === 'uploading'; });
+    var busy = state.uploads.some(function (u) { return u.status === 'uploading' || u.status === 'converting'; });
     if (busy) return;
     state.trayTimer = setTimeout(function () {
       state.uploads = [];
@@ -1917,6 +1949,204 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // iPhone photo compatibility: HEIC/HEIF & TIFF/TIF -> JPEG on the client
+  // -------------------------------------------------------------------------
+  // Path A — native browser decode: Safari (iPhone/Mac) decodes HEIC and TIFF natively.
+  // Path B — lazy CDN decoders: loaded only when a HEIC/TIFF file is actually uploaded and
+  //          the native decode failed (Chrome/Firefox on Windows/Android) — zero bundle bloat.
+  function isHeicFile(file) {
+    if (!file) return false;
+    return HEIC_MIME_RE.test(String(file.type || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(file.name || ''));
+  }
+
+  function isTiffFile(file) {
+    if (!file) return false;
+    return TIFF_MIME_RE.test(String(file.type || '').toLowerCase()) || /\.(tiff?)$/i.test(String(file.name || ''));
+  }
+
+  function isConvertiblePhoto(file) {
+    return isHeicFile(file) || isTiffFile(file);
+  }
+
+  function jpegFilename(name) {
+    var n = String(name || 'photo');
+    if (/\.(heic|heif|tiff?)$/i.test(n)) return n.replace(/\.(heic|heif|tiff?)$/i, '.jpg');
+    if (!/\.[a-z0-9]{2,5}$/i.test(n)) return n + '.jpg';
+    return n.replace(/\.[a-z0-9]{2,5}$/i, '.jpg');
+  }
+
+  function canvasToJpeg(source, width, height) {
+    return new Promise(function (resolve, reject) {
+      try {
+        if (!width || !height) { reject(new Error('Invalid image dimensions')); return; }
+        var scale = Math.min(1, CONVERT_MAX_DIM / Math.max(width, height));
+        var cw = Math.max(1, Math.round(width * scale));
+        var ch = Math.max(1, Math.round(height * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) { reject(new Error('Canvas is not supported')); return; }
+        // Flatten transparency onto white — HEIC/TIFF alpha must never turn black in JPEG.
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(source, 0, 0, cw, ch);
+        canvas.toBlob(function (blob) {
+          try { canvas.width = 0; canvas.height = 0; } catch (e) { /* ignore */ }
+          if (blob && blob.size > 0) resolve({ blob: blob, width: cw, height: ch });
+          else reject(new Error('JPEG encoding failed'));
+        }, 'image/jpeg', CONVERT_QUALITY);
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function loadImageViaObjectUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Native image decode failed')); };
+      img.src = url;
+    });
+  }
+
+  async function decodeNativeToJpeg(file) {
+    if (typeof createImageBitmap === 'function') {
+      var bmp = null;
+      try { bmp = await createImageBitmap(file); } catch (e) { bmp = null; }
+      if (bmp) {
+        try {
+          var res = await canvasToJpeg(bmp, bmp.width, bmp.height);
+          if (bmp.close) bmp.close();
+          return res;
+        } catch (e2) {
+          if (bmp.close) bmp.close();
+        }
+      }
+    }
+    try {
+      var img = await loadImageViaObjectUrl(file);
+      return await canvasToJpeg(img, img.naturalWidth, img.naturalHeight);
+    } catch (e3) {
+      return null;
+    }
+  }
+
+  var scriptLoads = {};
+  function loadScriptOnce(url) {
+    if (!scriptLoads[url]) {
+      scriptLoads[url] = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = url;
+        s.async = true;
+        s.onload = function () { resolve(); };
+        s.onerror = function () {
+          scriptLoads[url] = null;
+          reject(new Error('Could not load ' + url));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    return scriptLoads[url];
+  }
+
+  async function jpegResultFromBlob(blob) {
+    var dims = null;
+    try { dims = await imageDims(blob); } catch (e) { dims = null; }
+    return { blob: blob, width: dims ? dims.width : null, height: dims ? dims.height : null };
+  }
+
+  var heicLoaderPromise = null;
+  function loadHeicLibrary() {
+    // heic-to's CSP-safe ES module build (no eval/new Function) — loaded via our own tiny module
+    // loader so the strict CSP only needs 'self' + jsDelivr + 'wasm-unsafe-eval'.
+    if (typeof window.__imomentsHeicTo === 'function') return Promise.resolve(window.__imomentsHeicTo);
+    if (!heicLoaderPromise) {
+      heicLoaderPromise = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.type = 'module';
+        s.src = HEIC_LOADER;
+        s.onload = function () {
+          if (typeof window.__imomentsHeicTo === 'function') resolve(window.__imomentsHeicTo);
+          else reject(new Error('HEIC converter did not initialize'));
+        };
+        s.onerror = function () {
+          heicLoaderPromise = null;
+          reject(new Error('Could not load HEIC converter'));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    return heicLoaderPromise;
+  }
+
+  async function decodeHeicWithLibrary(file) {
+    var heicTo = await loadHeicLibrary();
+    if (typeof heicTo !== 'function') throw new Error('heic-to is unavailable');
+    var blob = await heicTo({ blob: file, type: 'image/jpeg', quality: CONVERT_QUALITY });
+    if (!blob || !blob.size) throw new Error('HEIC conversion returned no image');
+    return jpegResultFromBlob(blob);
+  }
+
+  async function decodeTiffWithLibrary(file) {
+    // UTIF needs pako for LZW / Deflate-compressed TIFFs.
+    await loadScriptOnce(PAKO_CDN);
+    await loadScriptOnce(UTIF_CDN);
+    if (!window.UTIF) throw new Error('UTIF is unavailable');
+    var buffer = await file.arrayBuffer();
+    var ifds = window.UTIF.decode(buffer);
+    if (!ifds || !ifds.length) throw new Error('No TIFF pages found');
+    var ifd = ifds[0];
+    window.UTIF.decodeImage(buffer, ifd);
+    var rgba = window.UTIF.toRGBA8(ifd);
+    var w = ifd.width; 
+    var h = ifd.height;
+    if (!w || !h || !rgba || !rgba.length) throw new Error('Could not decode TIFF image');
+    var scale = Math.min(1, CONVERT_MAX_DIM / Math.max(w, h));
+    var cw = Math.max(1, Math.round(w * scale));
+    var ch = Math.max(1, Math.round(h * scale));
+    var full = document.createElement('canvas');
+    full.width = w;
+    full.height = h;
+    var fctx = full.getContext('2d');
+    if (!fctx) throw new Error('Canvas is not supported');
+    var imgData = fctx.createImageData(w, h);
+    imgData.data.set(rgba);
+    fctx.putImageData(imgData, 0, 0);
+    var canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas is not supported');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(full, 0, 0, cw, ch);
+    var blob = await new Promise(function (resolve) {
+      canvas.toBlob(function (b) { resolve(b); }, 'image/jpeg', CONVERT_QUALITY);
+    });
+    try { full.width = 0; full.height = 0; canvas.width = 0; canvas.height = 0; } catch (e) { /* ignore */ }
+    if (!blob || !blob.size) throw new Error('JPEG encoding failed');
+    return { blob: blob, width: cw, height: ch };
+  }
+
+  async function convertPhotoToJpeg(file) {
+    var nativeRes = await decodeNativeToJpeg(file);
+    if (nativeRes && nativeRes.blob) return nativeRes;
+    if (isHeicFile(file)) return await decodeHeicWithLibrary(file);
+    if (isTiffFile(file)) return await decodeTiffWithLibrary(file);
+    return null;
+  }
+
+  function notifyConverting() {
+    var now = Date.now();
+    if (state.lastConvertToastAt && now - state.lastConvertToastAt < 3500) return;
+    state.lastConvertToastAt = now;
+    toast(t('convertingPhoto'));
+  }
+
   async function processUpload(file, albumId) {
     var item = { id: ++state.uploadSeq, name: file.name, pct: 0, status: 'uploading', error: '' };
     state.uploads.push(item);
@@ -1928,12 +2158,41 @@
       scheduleTrayCleanup();
       return false;
     }
+    var uploadBlob = file;
+    var uploadName = file.name || 'photo';
     var dims = null;
-    if (/^image\//i.test(file.type || '')) {
-      try { dims = await imageDims(file); } catch (e) { dims = null; }
+    if (isConvertiblePhoto(file)) {
+      item.status = 'converting';
+      renderTray();
+      notifyConverting();
+      try {
+        var converted = await convertPhotoToJpeg(file);
+        if (!converted || !converted.blob) throw new Error('Conversion returned no image');
+        uploadBlob = converted.blob;
+        uploadName = jpegFilename(file.name);
+        dims = { width: converted.width, height: converted.height };
+        item.name = uploadName;
+      } catch (convErr) {
+        // Never lose a photo: if a damaged HEIC/TIFF cannot be decoded, upload the original bytes with a gentle warning.
+        uploadBlob = file;
+        uploadName = file.name || 'photo';
+        toast(t('convertFallback', { name: uploadName }), 'err');
+      }
+      item.status = 'uploading';
+      renderTray();
+    }
+    if (uploadBlob.size > MAX_SIZE) {
+      item.status = 'error';
+      item.error = t('tooLargeFile', { name: uploadName, size: (uploadBlob.size / 1048576).toFixed(1) });
+      renderTray();
+      scheduleTrayCleanup();
+      return false;
+    }
+    if (!dims && /^image\//i.test(uploadBlob.type || '')) {
+      try { dims = await imageDims(uploadBlob); } catch (e) { dims = null; }
     }
     var fd = new FormData();
-    fd.append('files', file, file.name);
+    fd.append('files', uploadBlob, uploadName);
     if (albumId != null) fd.append('albumId', String(albumId));
     fd.append('meta', JSON.stringify([{
       width: dims ? dims.width : null,
@@ -2011,6 +2270,7 @@
   // Sidebar (mobile)
   // -------------------------------------------------------------------------
   function openSidebar() {
+    syncAppHeight();
     $('#sidebar').classList.add('open');
     $('#sidebar-backdrop').classList.add('open');
     updateMobileNav();
@@ -2028,6 +2288,38 @@
     if (!tb) return;
     var h = Math.max(0, Math.round(tb.getBoundingClientRect().height));
     if (h > 0) document.documentElement.style.setProperty('--topbar-h', h + 'px');
+  }
+
+  function safeAreaTopPx() {
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none;';
+    document.body.appendChild(probe);
+    var v = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+    if (probe.parentNode) probe.parentNode.removeChild(probe);
+    return v;
+  }
+
+  // Real visible viewport height. iOS standalone PWAs (iOS 26+) can resolve 100dvh to the full
+  // physical screen while the web view starts below the status bar — which pushed the bottom of the
+  // sidebar (Settings + credit) off-screen on iPhone. Measure the actual viewport and expose it as
+  // --app-h so the mobile drawer and footer always stay inside what the user can see.
+  function syncAppHeight() {
+    var vv = window.visualViewport;
+    var candidates = [];
+    if (vv && vv.height > 0) candidates.push(vv.height);
+    if (window.innerHeight > 0) candidates.push(window.innerHeight);
+    if (document.documentElement && document.documentElement.clientHeight > 0) candidates.push(document.documentElement.clientHeight);
+    if (!candidates.length) return;
+    var h = Math.round(Math.min.apply(Math, candidates));
+    // Extra guard for the iOS standalone quirk where every viewport API reports the full screen
+    // height even though the web view is inset below the status bar: physical screen minus the top safe area.
+    if (window.screen && window.screen.height > 0) {
+      var safeTop = 0;
+      try { safeTop = safeAreaTopPx(); } catch (e) { safeTop = 0; }
+      var fromScreen = Math.round(window.screen.height - safeTop);
+      if (fromScreen > 0 && fromScreen < h) h = fromScreen;
+    }
+    if (h > 0) document.documentElement.style.setProperty('--app-h', h + 'px');
   }
 
   function setLayout(layout) {
@@ -2137,7 +2429,7 @@
       var img = e.target;
       if (!img || img.tagName !== 'IMG') return;
       var deckCard = img.closest ? img.closest('.deck-card') : null;
-      if (deckCard) { deckCard.classList.add('is-error'); return; }
+      if (deckCard) { deckCard.classList.add('is-error', 'is-broken'); return; }
       var card = img.closest ? img.closest('.card') : null;
       if (!card) return;
       var id = card.getAttribute('data-id');
@@ -2204,7 +2496,9 @@
         closeMonthLabelEditor(tgt.closest('.month-head'));
       }
     });
-    window.addEventListener('resize', syncTopbarHeight);
+    window.addEventListener('resize', function () { syncTopbarHeight(); syncAppHeight(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { syncTopbarHeight(); syncAppHeight(); }, 120); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', syncAppHeight);
 
     // Lightbox
     $('#lb-close').addEventListener('click', closeLightbox);

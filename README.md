@@ -1,4 +1,4 @@
-# 📸 Mori Album
+# 📸 iMoments (formerly Mori Album)
 
 **An unlimited, private cloud photo album PWA — powered by Cloudflare Workers + D1 + a private Telegram channel.**
 
@@ -11,9 +11,9 @@
 
 ---
 
-## ✨ What is Mori Album?
+## ✨ What is iMoments?
 
-Your own Google Photos–style private gallery, running **100% on Cloudflare's free tier**:
+**iMoments** (formerly Mori Album) is your own Google Photos–style private gallery, running **100% on Cloudflare's free tier**, with a liquid-glass interface for both light and dark themes:
 
 - **Cloudflare Worker** — serves the app and the API (no server to manage)
 - **Cloudflare D1** — stores album metadata, tags, captions, favorites (the index)
@@ -43,7 +43,7 @@ Approved visual DNA (liquid glass):
   1. **Connect your Telegram bot** — paste the token from [@BotFather](https://t.me/BotFather), hit *Verify* → live badge `✅ @your_bot connected!`
   2. **Auto-detect your private channel** — add the bot as Admin, send any message, tap *Auto-Detect Channel* (or paste the `-100…` ID manually)
   3. **Set your unlock password** — PBKDF2-SHA256 (100,000 iterations + random salt), signed `HttpOnly` session cookie
-- **Upload** — click *Upload* or drag & drop. Photos are sent to your private channel as Telegram **documents** (original bytes, full resolution). Sequential upload queue with progress bars and clean per-file errors.
+- **Upload** — click *Upload* or drag & drop. Photos are sent to your private channel as Telegram **documents** (original bytes, full resolution). Sequential upload queue with progress bars and clean per-file errors. **iPhone photos just work:** HEIC/HEIF and TIFF/TIF files are automatically converted to high-quality JPEG (up to 4096 px, quality 0.90) in the browser before upload — natively on Safari (iPhone/Mac), and via two tiny on-demand decoders (`heic-to` / `UTIF` + `pako` from jsDelivr) on browsers that can't decode those formats. If a damaged file can't be converted, the original bytes are uploaded anyway with a gentle warning, so no photo is ever lost.
 - **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors. Photo cards keep a stable frame: frosted shimmer while loading, smooth fade-in on `load`, 2 automatic retries (thumbnail with cache-buster, then the original file) and a 4:5 retry tile if an image still fails — never a blank or collapsed card. Photo streams are served with `Cache-Control: private, max-age=604800, immutable` (and the Worker falls back to the original file when a Telegram thumbnail is unavailable), so reloads and scrolling don't re-hit the Bot API.
 - **Month labels & pinned months** — click the small tag button beside a month heading (`December 2026`) to name it inline (e.g. `Birthday`; `Enter` saves, `Esc` cancels, empty clears). The 📌 pin button floats a month to the very top of the gallery (newest pinned first) with a subtle *Pinned* pill. Saved in the D1 `settings` table (`month_labels`, `pinned_months`) — no schema migration.
 - **Fullscreen lightbox** — keyboard `←` `→` `Esc`, `F` to favorite, zoom, download original, edit album/tags/caption, delete (removes the message from Telegram too).
@@ -148,14 +148,14 @@ The Worker runs **`ensureSchema()` on the first API call** — tables + indexes 
 
 ## ⚠️ Honest limits (Telegram Bot API)
 
-Mori Album uses the **free Telegram Bot API**, which has two hard file-size caps:
+iMoments uses the **free Telegram Bot API**, which has two hard file-size caps:
 
 | Operation | Limit |
 | --- | --- |
 | **Upload** (`sendDocument`) | up to **50 MB** per file (Telegram) |
 | **Download** (`getFile` / serving a photo back) | **20 MB** per file (Telegram) |
 
-Because the album must be able to *serve back* what you upload, **Mori Album caps each file at 20 MB** and shows a clear error for anything larger. That covers almost every photo and screenshot; multi-minute videos or huge RAW files won't work. Other practical notes:
+Because the album must be able to *serve back* what you upload, **iMoments caps each file at 20 MB** and shows a clear error for anything larger. That covers almost every photo and screenshot; multi-minute videos or huge RAW files won't work. Other practical notes:
 
 - Files are stored in your **private Telegram channel** as documents, so the original bytes are preserved (no Telegram recompression). Telegram generates thumbnails for images and most documents; files without a thumbnail show a clean file tile.
 - Telegram channels are unlimited for normal use, but they are still Telegram's service — treat this as your own private cloud, not a guaranteed archival SLA.
@@ -190,7 +190,7 @@ npm run deploy                # wrangler deploy
 - The unlock password is hashed with **PBKDF2-SHA256, 100,000 iterations** and a random 128-bit salt. Login uses constant-time comparison.
 - Sessions are `HttpOnly`, `SameSite=Lax`, signed with HMAC-SHA256 (30 days); changing the password rotates the secret and signs every browser out.
 - Photo bytes are proxied through the Worker — no Telegram URL, and therefore no token, ever reaches the browser.
-- Strict CSP + `nosniff`, no inline scripts, no third-party requests, no external fonts/CDNs, no analytics.
+- Strict CSP + `nosniff`, no inline scripts, no third-party requests, no external fonts, no analytics. The one deliberate exception: when you upload a HEIC/HEIF or TIFF photo on a browser that cannot decode it natively, the page lazily loads the decoder (`heic-to`, or `UTIF` + `pako`) from `cdn.jsdelivr.net` — the photo itself is processed entirely in your browser and still goes straight to your Telegram channel.
 - Everything runs in **your** Cloudflare account and **your** Telegram bot/channel. This repository contains zero secrets, tokens, emails or personal photos.
 
 ---
@@ -205,12 +205,12 @@ npm run deploy                # wrangler deploy
 
 ## 🇮🇷 راهنمای فارسی
 
-**Mori Album** یک آلبوم عکس ابری خصوصی و نامحدود است که کاملاً روی سرویس رایگان **Cloudflare Workers + D1** و **کانال خصوصی تلگرام خودت** اجرا می‌شود — بدون سرور، بدون سرویس پولی و بدون هیچ ردیابی.
+**iMoments** (سابقاً Mori Album) یک آلبوم عکس ابری خصوصی و نامحدود است که کاملاً روی سرویس رایگان **Cloudflare Workers + D1** و **کانال خصوصی تلگرام خودت** اجرا می‌شود — بدون سرور، بدون سرویس پولی و بدون هیچ ردیابی.
 
 ### ویژگی‌ها
 - **طراحی شیشه مایع** با دو تم: روشن آبی‌یخی و تیره زمردی-مشکی (تشخیص خودکار از سیستم + دکمه ☀️/🌙)، فونت **وزیرمتن** برای فارسی (راست‌به‌چپ) و **Inter** برای انگلیسی، تغییر آنی زبان **FA / EN**، و قابلیت نصب به‌عنوان اپ (PWA).
 - **راه‌اندازی سه‌مرحله‌ای (حدود ۲ دقیقه):** ۱) توکن ربات @BotFather را بچسبان و «تأیید» بزن؛ ۲) کانال خصوصی بساز، ربات را ادمین کن، یک پیام بفرست و «تشخیص خودکار کانال» را بزن (یا شناسه ‎-100… را دستی وارد کن)؛ ۳) گذرواژه قفل را تعیین کن (هش PBKDF2-SHA256 با صد هزار دور).
-- **بارگذاری با کشیدن و رها کردن** یا دکمه Upload؛ فایل‌ها به‌صورت سند (Document) در کانال خصوصی ذخیره می‌شوند تا **کیفیت اصلی** حفظ شود، با نوار پیشرفت و پیام خطای واضح.
+- **بارگذاری با کشیدن و رها کردن** یا دکمه Upload؛ فایل‌ها به‌صورت سند (Document) در کانال خصوصی ذخیره می‌شوند تا **کیفیت اصلی** حفظ شود، با نوار پیشرفت و پیام خطای واضح. عکس‌های آیفون (HEIC/HEIF و TIFF/TIF) موقع آپلود خودکار به JPEG با کیفیت بالا (حداکثر ۴۰۹۶ پیکسل) تبدیل می‌شوند — در Safari آیفون/مک بومی، و در مرورگرهایی که پشتیبانی بومی ندارند با دو دیکودر سبک و on-demand از jsDelivr؛ اگر فایلی خراب باشد، نسخه اصلی با هشدار ملایم بارگذاری می‌شود تا هیچ عکسی از دست نرود.
 - **گالری** ستونی یا شبکه‌ای، گروه‌بندی بر اساس ماه یا روز، جستجوی فوری در نام فایل/توضیح/برچسب، علاقه‌مندی‌ها، اخیر و آلبوم‌های قابل‌ساخت.
 - **نمایش تمام‌صفحه** با کلیدهای ← → Esc، بزرگ‌نمایی، دانلود اصل فایل، ویرایش آلبوم/برچسب/توضیح و حذف (پیام از تلگرام هم پاک می‌شود).
 - **تنظیمات:** تست اتصال، تغییر گذرواژه، دریافت/بازیابی ایندکس (JSON) و قفل آلبوم.
@@ -229,13 +229,13 @@ npx wrangler deploy
 > نکته: تا وقتی ویزارد را کامل نکرده‌ای، صفحه راه‌اندازی برای هر کسی که آدرس را بداند باز است؛ بعد از Deploy سریع آن را باز کن و سه قدم را تمام کن.
 
 ### محدودیت‌های صادقانه (Telegram Bot API)
-- سقف **بارگذاری** در تلگرام ۵۰ مگابایت است، اما سقف **دریافت/نمایش** (getFile) **۲۰ مگابایت** است؛ به همین دلیل Mori Album هر فایل بزرگ‌تر از **۲۰ مگابایت** را نمی‌پذیرد و خطای واضح نشان می‌دهد.
+- سقف **بارگذاری** در تلگرام ۵۰ مگابایت است، اما سقف **دریافت/نمایش** (getFile) **۲۰ مگابایت** است؛ به همین دلیل iMoments هر فایل بزرگ‌تر از **۲۰ مگابایت** را نمی‌پذیرد و خطای واضح نشان می‌دهد.
 - عکس‌ها به‌صورت سند ذخیره می‌شوند تا تلگرام کیفیتشان را کم نکند؛ تلگرام برای عکس‌ها و بیشتر سندها بندانگشتی می‌سازد.
 - اگر روی ربات وبهوک تنظیم شده باشد، «تشخیص خودکار کانال» کار نمی‌کند؛ شناسه کانال را دستی وارد کن.
 - پس از ۵ بار گذرواژه اشتباه، ورود ۵ دقیقه قفل می‌شود. پس از اتمام راه‌اندازی، مسیرهای setup برای همیشه قفل می‌شوند.
 
 ### امنیت
-توکن ربات، هش گذرواژه و نشست فقط در D1 می‌مانند و هرگز به مرورگر فرستاده نمی‌شوند؛ تصاویر از طریق Worker جریان پیدا می‌کنند تا آدرس فایل تلگرام (که توکن در آن است) هرگز لو نرود. هیچ سرویس خارجی، فونت آنلاین یا آنالیتیکی در کار نیست.
+توکن ربات، هش گذرواژه و نشست فقط در D1 می‌مانند و هرگز به مرورگر فرستاده نمی‌شوند؛ تصاویر از طریق Worker جریان پیدا می‌کنند تا آدرس فایل تلگرام (که توکن در آن است) هرگز لو نرود. هیچ سرویس خارجی، فونت آنلاین یا آنالیتیکی در کار نیست؛ تنها استثنای عامدانه این است که وقتی عکس HEIC/HEIF یا TIFF را در مرورگری بدون پشتیبانی بومی آپلود کنی، صفحه دیکودر (heic-to یا UTIF + pako) را از cdn.jsdelivr.net می‌گیرد — پردازش عکس کاملاً داخل مرورگر خودت انجام می‌شود و همچنان مستقیم به کانال تلگرام می‌رود.
 
 **ساخته شده توسط Mori با ❤️**
 

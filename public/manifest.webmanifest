@@ -1,6 +1,6 @@
 {
-  "name": "Mori Album — Private Cloud Photo Album",
-  "short_name": "Mori Album",
+  "name": "iMoments",
+  "short_name": "iMoments",
   "description": "Unlimited private cloud photo album on Cloudflare Workers + D1 + a private Telegram channel.",
   "start_url": "/",
   "scope": "/",

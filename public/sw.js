@@ -1,5 +1,5 @@
-/* Mori Album — service worker (app-shell cache only; private API is always network) */
-var CACHE_NAME = 'mori-album-shell-v4';
+/* iMoments (formerly Mori Album) — service worker (app-shell cache only; private API is always network) */
+var CACHE_NAME = 'mori-album-shell-v5';
 var SHELL = [
   '/',
   '/index.html',
