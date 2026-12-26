@@ -137,6 +137,16 @@
       viewMasonry: 'Masonry view',
       viewGrid: 'Grid view',
       loadMore: 'Load more',
+      editMonthLabel: 'Name this month',
+      monthLabelPlaceholder: 'Name this month (e.g. Birthday)',
+      monthLabelTag: 'Month label',
+      monthLabelSaved: 'Month label saved.',
+      monthLabelCleared: 'Month label removed.',
+      pinMonth: 'Pin month to top',
+      unpinMonth: 'Unpin month',
+      pinned: 'Pinned',
+      monthPinned: 'Month pinned to top.',
+      monthUnpinned: 'Month unpinned.',
       uploading: 'Uploading',
       uploaded: 'Uploaded',
       failed: 'Failed',
@@ -275,6 +285,16 @@
       viewMasonry: 'نمای ستونی',
       viewGrid: 'نمای شبکه‌ای',
       loadMore: 'بیشتر',
+      editMonthLabel: 'نام‌گذاری این ماه',
+      monthLabelPlaceholder: 'اسم این ماه (مثلاً تولد)',
+      monthLabelTag: 'برچسب ماه',
+      monthLabelSaved: 'نام ماه ذخیره شد.',
+      monthLabelCleared: 'نام ماه حذف شد.',
+      pinMonth: 'سنجاق کردن این ماه به بالا',
+      unpinMonth: 'برداشتن سنجاق این ماه',
+      pinned: 'سنجاق‌شده',
+      monthPinned: 'ماه به بالا سنجاق شد.',
+      monthUnpinned: 'سنجاق ماه برداشته شد.',
       uploading: 'در حال بارگذاری',
       uploaded: 'بارگذاری شد',
       failed: 'ناموفق',
@@ -305,6 +325,8 @@
     albums: [],
     photos: [],
     total: 0,
+    monthLabels: {},
+    pinnedMonths: [],
     loading: false,
     reqSeq: 0,
     view: 'all',
@@ -552,6 +574,7 @@
     try {
       var status = await api('/api/status');
       state.status = status;
+      applyMonthMeta(status);
       if (!status.setupComplete) { openWizard(status.setup || {}); return; }
       if (!status.authenticated) { showLogin(); return; }
       await enterApp();
@@ -731,6 +754,7 @@
   async function enterApp() {
     showScreen('screen-app');
     applyLang(state.lang);
+    syncTopbarHeight();
     var s = state.status || {};
     var setBot = $('#set-bot');
     if (setBot) setBot.textContent = s.botUsername ? '@' + s.botUsername : '—';
@@ -846,6 +870,7 @@
       if (seq !== state.reqSeq) return;
       var incoming = data.photos || [];
       state.total = typeof data.total === 'number' ? data.total : incoming.length;
+      applyMonthMeta(data);
       state.photos = reset ? incoming : state.photos.concat(incoming);
       state.loading = false;
       renderGallery();
@@ -927,14 +952,15 @@
 
   function photoCardHtml(p) {
     var chip = cardChip(p);
+    var image = isImage(p);
     var media;
-    if (isImage(p)) {
+    if (image) {
       media = '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
     return '<article class="card" data-id="' + p.id + '">' +
-      '<div class="card-media" data-action="open-photo">' + media +
+      '<div class="card-media' + (image ? ' is-loading' : '') + '" data-action="open-photo">' + media +
         '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
           '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
         '</button>' +
@@ -945,6 +971,131 @@
         (p.caption ? '<div class="card-caption">' + esc(p.caption) + '</div>' : '') +
       '</div>' +
     '</article>';
+  }
+
+  // -------------------------------------------------------------------------
+  // Month labels + pinned months (stored in D1 settings: month_labels / pinned_months)
+  // -------------------------------------------------------------------------
+  function applyMonthMeta(data) {
+    if (!data || typeof data !== 'object') return;
+    if (data.monthLabels && typeof data.monthLabels === 'object' && !Array.isArray(data.monthLabels)) {
+      var clean = {};
+      Object.keys(data.monthLabels).forEach(function (k) {
+        if (/^\d{4}-\d{2}$/.test(k) && typeof data.monthLabels[k] === 'string' && data.monthLabels[k].trim()) {
+          clean[k] = String(data.monthLabels[k]).trim().slice(0, 60);
+        }
+      });
+      state.monthLabels = clean;
+    }
+    if (Array.isArray(data.pinnedMonths)) {
+      var pinned = [];
+      data.pinnedMonths.forEach(function (m) {
+        if (/^\d{4}-\d{2}$/.test(String(m)) && pinned.indexOf(String(m)) === -1) pinned.push(String(m));
+      });
+      state.pinnedMonths = pinned;
+    }
+  }
+
+  function monthLabelFor(key) {
+    var v = state.monthLabels && state.monthLabels[key];
+    return typeof v === 'string' ? v : '';
+  }
+
+  function isMonthPinned(key) {
+    return !!(state.pinnedMonths && state.pinnedMonths.indexOf(key) !== -1);
+  }
+
+  function monthHeadHtml(g) {
+    if (!g.label) return '';
+    if (g.isDay) return '<h2 class="month-title">' + esc(g.label) + '</h2>';
+    var custom = monthLabelFor(g.key);
+    var pinned = isMonthPinned(g.key);
+    var editLabel = esc(t('editMonthLabel'));
+    var pinLabel = esc(t(pinned ? 'unpinMonth' : 'pinMonth'));
+    return '<div class="month-head' + (pinned ? ' is-pinned' : '') + '" data-month="' + esc(g.key) + '">' +
+      '<h2 class="month-title">' + esc(g.label) + '</h2>' +
+      (custom ? '<span class="month-tag" title="' + esc(t('monthLabelTag')) + '"><svg class="ico"><use href="#i-tag"/></svg><span dir="auto">' + esc(custom) + '</span></span>' : '') +
+      (pinned ? '<span class="month-pinned-pill"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>' : '') +
+      '<button class="month-edit-btn" type="button" data-action="edit-month-label" data-month="' + esc(g.key) + '" title="' + editLabel + '" aria-label="' + editLabel + '"><svg class="ico"><use href="#i-tag"/></svg></button>' +
+      '<button class="month-pin-btn' + (pinned ? ' active' : '') + '" type="button" data-action="toggle-month-pin" data-month="' + esc(g.key) + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' + pinLabel + '" aria-label="' + pinLabel + '"><svg class="ico"><use href="#i-pin"/></svg></button>' +
+      '<span class="month-label-editor" hidden>' +
+        '<input class="month-label-input" type="text" maxlength="60" autocomplete="off" dir="auto" value="' + esc(custom) + '" placeholder="' + esc(t('monthLabelPlaceholder')) + '" aria-label="' + editLabel + '">' +
+        '<button class="month-label-save" type="button" data-action="save-month-label" title="' + esc(t('save')) + '" aria-label="' + esc(t('save')) + '"><svg class="ico"><use href="#i-check"/></svg></button>' +
+        '<button class="month-label-cancel" type="button" data-action="cancel-month-label" title="' + esc(t('cancel')) + '" aria-label="' + esc(t('cancel')) + '"><svg class="ico"><use href="#i-close"/></svg></button>' +
+      '</span>' +
+    '</div>';
+  }
+
+  function openMonthLabelEditor(btn) {
+    var head = btn && btn.closest ? btn.closest('.month-head') : null;
+    if (!head) return;
+    var editor = head.querySelector('.month-label-editor');
+    var input = head.querySelector('.month-label-input');
+    if (!editor || !input) return;
+    head.classList.add('is-editing');
+    editor.hidden = false;
+    input.value = monthLabelFor(head.getAttribute('data-month'));
+    setTimeout(function () { input.focus(); input.select(); }, 20);
+  }
+
+  function closeMonthLabelEditor(head) {
+    if (!head) return;
+    head.classList.remove('is-editing');
+    var editor = head.querySelector('.month-label-editor');
+    if (editor) editor.hidden = true;
+    var input = head.querySelector('.month-label-input');
+    if (input) input.disabled = false;
+  }
+
+  async function saveMonthLabel(head) {
+    if (!head) return;
+    var month = head.getAttribute('data-month');
+    var input = head.querySelector('.month-label-input');
+    if (!month || !input || input.disabled) return;
+    var label = input.value.trim().replace(/\s+/g, ' ').slice(0, 60);
+    var prev = monthLabelFor(month);
+    if (label === prev) { closeMonthLabelEditor(head); return; }
+    input.disabled = true;
+    try {
+      var res = await api('/api/month-label', { method: 'POST', body: { month: month, label: label } });
+      if (res && res.monthLabels && typeof res.monthLabels === 'object') {
+        state.monthLabels = res.monthLabels;
+      } else if (label) {
+        state.monthLabels[month] = label;
+      } else {
+        delete state.monthLabels[month];
+      }
+      if (res && Array.isArray(res.pinnedMonths)) state.pinnedMonths = res.pinnedMonths;
+      renderGallery();
+      toast(t(label ? 'monthLabelSaved' : 'monthLabelCleared'), 'ok');
+    } catch (err) {
+      input.disabled = false;
+      toast(err.message, 'err');
+      input.focus();
+    }
+  }
+
+  async function toggleMonthPin(btn) {
+    var month = btn ? btn.getAttribute('data-month') : '';
+    if (!month || btn.disabled) return;
+    var next = !isMonthPinned(month);
+    btn.disabled = true;
+    try {
+      var res = await api('/api/month-pin', { method: 'POST', body: { month: month, pinned: next } });
+      if (res && Array.isArray(res.pinnedMonths)) {
+        state.pinnedMonths = res.pinnedMonths;
+      } else if (next) {
+        if (!isMonthPinned(month)) state.pinnedMonths.push(month);
+      } else {
+        state.pinnedMonths = state.pinnedMonths.filter(function (m) { return m !== month; });
+      }
+      if (res && res.monthLabels && typeof res.monthLabels === 'object') state.monthLabels = res.monthLabels;
+      renderGallery();
+      toast(t(next ? 'monthPinned' : 'monthUnpinned'), 'ok');
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message, 'err');
+    }
   }
 
   function groupPhotos(photos) {
@@ -958,9 +1109,21 @@
       if (!map[k]) { map[k] = []; order.push(k); }
       map[k].push(p);
     });
-    return order.map(function (k) {
-      return { key: k, label: v === 'date' ? formatDayLabel(k) : formatMonthLabel(k), photos: map[k] };
+    var groups = order.map(function (k) {
+      var isDay = v === 'date';
+      return { key: k, isDay: isDay, label: isDay ? formatDayLabel(k) : formatMonthLabel(k), photos: map[k] };
     });
+    if (v !== 'date') {
+      // Pinned months always float to the top (newest first), then the rest newest first.
+      groups.sort(function (a, b) {
+        var pa = isMonthPinned(a.key) ? 0 : 1;
+        var pb = isMonthPinned(b.key) ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        if (a.key === b.key) return 0;
+        return a.key < b.key ? 1 : -1;
+      });
+    }
+    return groups;
   }
 
   function renderGallery() {
@@ -982,13 +1145,56 @@
     var groups = groupPhotos(state.photos);
     var out = '';
     groups.forEach(function (g) {
-      out += '<section class="month-section">';
-      if (g.label) out += '<h2 class="month-title">' + esc(g.label) + '</h2>';
+      out += '<section class="month-section' + (g.isDay ? '' : (isMonthPinned(g.key) ? ' pinned' : '')) + '">';
+      out += monthHeadHtml(g);
       out += '<div class="masonry">' + g.photos.map(photoCardHtml).join('') + '</div></section>';
     });
     gallery.innerHTML = out;
+    markLoadedMedia(gallery);
     var more = $('#load-more');
     if (more) more.hidden = !(state.photos.length < state.total);
+  }
+
+  // Image loading states: shimmer while loading -> fade in on load -> retry tile if it still fails
+  function markLoadedMedia(root) {
+    if (!root) return;
+    $$('.card-media.is-loading img', root).forEach(function (img) {
+      if (img.complete && img.naturalWidth > 0) markMediaLoaded(img);
+    });
+  }
+
+  function markMediaLoaded(img) {
+    var media = img && img.closest ? img.closest('.card-media') : null;
+    if (media) { media.classList.remove('is-loading'); media.classList.add('is-loaded'); }
+  }
+
+  function markMediaBroken(img, card) {
+    var media = img.closest ? img.closest('.card-media') : null;
+    img.classList.add('broken');
+    if (!media) return;
+    media.classList.remove('is-loading', 'is-loaded');
+    media.classList.add('is-broken');
+    if (media.querySelector('.card-media-fallback')) return;
+    var fb = document.createElement('div');
+    fb.className = 'card-media-fallback';
+    fb.innerHTML = '<svg class="ico"><use href="#i-image"/></svg><span>' + esc(t('imageLoadError')) + '</span>' +
+      '<button class="card-media-retry" type="button" data-action="retry-image"><svg class="ico"><use href="#i-refresh"/></svg><span>' + esc(t('retry')) + '</span></button>';
+    media.appendChild(fb);
+  }
+
+  function retryCardImage(btn) {
+    var card = btn && btn.closest ? btn.closest('.card') : null;
+    if (!card) return;
+    var media = card.querySelector('.card-media');
+    var img = card.querySelector('.card-media img');
+    if (!media || !img) return;
+    img.classList.remove('broken');
+    img.setAttribute('data-retry', '0');
+    media.classList.remove('is-broken');
+    media.classList.add('is-loading');
+    var fb = media.querySelector('.card-media-fallback');
+    if (fb) fb.remove();
+    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?thumb=1&r=' + Date.now();
   }
 
   function findPhoto(id) {
@@ -1708,6 +1914,14 @@
     if (bd) bd.classList.remove('open');
   }
 
+  // Keep the sticky sidebar exactly as tall as the viewport below the (possibly wrapped) topbar
+  function syncTopbarHeight() {
+    var tb = $('.topbar');
+    if (!tb) return;
+    var h = Math.max(0, Math.round(tb.getBoundingClientRect().height));
+    if (h > 0) document.documentElement.style.setProperty('--topbar-h', h + 'px');
+  }
+
   function setLayout(layout) {
     state.layout = layout === 'grid' ? 'grid' : 'masonry';
     try { localStorage.setItem(LAYOUT_KEY, state.layout); } catch (e) { /* ignore */ }
@@ -1801,19 +2015,78 @@
     // Sidebar backdrop
     $('#sidebar-backdrop').addEventListener('click', closeSidebar);
 
-    // Gallery: image fallback (capture, because error does not bubble)
+    // Gallery: image fade-in + resilient retry (capture, because load/error do not bubble)
+    $('#gallery').addEventListener('load', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      markMediaLoaded(img);
+    }, true);
     $('#gallery').addEventListener('error', function (e) {
       var img = e.target;
       if (!img || img.tagName !== 'IMG') return;
       var card = img.closest ? img.closest('.card') : null;
       if (!card) return;
-      if (img.getAttribute('data-retry') !== '1') {
-        img.setAttribute('data-retry', '1');
-        img.src = '/api/photos/' + card.getAttribute('data-id') + '/file';
+      var id = card.getAttribute('data-id');
+      var media = img.closest ? img.closest('.card-media') : null;
+      var attempt = Number(img.getAttribute('data-retry') || '0') + 1;
+      if (attempt <= 2) {
+        img.setAttribute('data-retry', String(attempt));
+        // 1st retry: the thumbnail again with a cache-buster; 2nd retry: the original file
+        // (in case the Telegram thumbnail is missing or several thumbs raced at once).
+        var url = attempt === 1
+          ? '/api/photos/' + id + '/file?thumb=1&r=' + attempt
+          : '/api/photos/' + id + '/file?r=' + attempt;
+        var delay = attempt === 1 ? 450 : 950;
+        if (media) media.classList.add('is-loading');
+        setTimeout(function () {
+          if (!document.body.contains(img)) return;
+          img.src = url;
+        }, delay);
       } else {
-        img.classList.add('broken');
+        markMediaBroken(img, card);
       }
     }, true);
+
+    // Month heading: inline label editor + pin toggle (delegated, headers are re-rendered)
+    $('#gallery').addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!el) return;
+      var action = el.getAttribute('data-action');
+      if (action === 'edit-month-label') {
+        e.preventDefault();
+        e.stopPropagation();
+        openMonthLabelEditor(el);
+      } else if (action === 'save-month-label') {
+        e.preventDefault();
+        e.stopPropagation();
+        saveMonthLabel(el.closest('.month-head'));
+      } else if (action === 'cancel-month-label') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMonthLabelEditor(el.closest('.month-head'));
+      } else if (action === 'toggle-month-pin') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleMonthPin(el);
+      } else if (action === 'retry-image') {
+        e.preventDefault();
+        e.stopPropagation();
+        retryCardImage(el);
+      }
+    });
+    $('#gallery').addEventListener('keydown', function (e) {
+      var tgt = e.target;
+      if (!tgt || !tgt.classList || !tgt.classList.contains('month-label-input')) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveMonthLabel(tgt.closest('.month-head'));
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMonthLabelEditor(tgt.closest('.month-head'));
+      }
+    });
+    window.addEventListener('resize', syncTopbarHeight);
 
     // Lightbox
     $('#lb-close').addEventListener('click', closeLightbox);

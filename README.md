@@ -44,7 +44,8 @@ Approved visual DNA (liquid glass):
   2. **Auto-detect your private channel** — add the bot as Admin, send any message, tap *Auto-Detect Channel* (or paste the `-100…` ID manually)
   3. **Set your unlock password** — PBKDF2-SHA256 (100,000 iterations + random salt), signed `HttpOnly` session cookie
 - **Upload** — click *Upload* or drag & drop. Photos are sent to your private channel as Telegram **documents** (original bytes, full resolution). Sequential upload queue with progress bars and clean per-file errors.
-- **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors.
+- **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors. Photo cards keep a stable frame: frosted shimmer while loading, smooth fade-in on `load`, 2 automatic retries (thumbnail with cache-buster, then the original file) and a 4:5 retry tile if an image still fails — never a blank or collapsed card. Photo streams are served with `Cache-Control: private, max-age=604800, immutable` (and the Worker falls back to the original file when a Telegram thumbnail is unavailable), so reloads and scrolling don't re-hit the Bot API.
+- **Month labels & pinned months** — click the small tag button beside a month heading (`December 2026`) to name it inline (e.g. `Birthday`; `Enter` saves, `Esc` cancels, empty clears). The 📌 pin button floats a month to the very top of the gallery (newest pinned first) with a subtle *Pinned* pill. Saved in the D1 `settings` table (`month_labels`, `pinned_months`) — no schema migration.
 - **Fullscreen lightbox** — keyboard `←` `→` `Esc`, `F` to favorite, zoom, download original, edit album/tags/caption, delete (removes the message from Telegram too).
 - **Albums** — create, rename, recolor, delete; 5 friendly starter albums (Travel / Receipts & Docs / Work / Family / Screenshots).
 - **Settings** — *Test Connection*, change password (rotates the session secret), **Export Index (JSON)**, **Import Index (JSON)**, lock/sign-out.
@@ -137,6 +138,9 @@ The Worker runs **`ensureSchema()` on the first API call** — tables + indexes 
 | `DELETE` | `/api/photos/:id` | owner | Deletes the Telegram message + D1 row |
 | `GET` | `/api/export` | owner | Full index backup (JSON) |
 | `POST` | `/api/import` | owner | Restore/merge an index backup |
+| `GET` | `/api/month-meta` | owner | `{ monthLabels, pinnedMonths }` from D1 settings |
+| `POST` | `/api/month-label` | owner | `{ month: "YYYY-MM", label }` — set/clear a month's custom label (empty clears) |
+| `POST` | `/api/month-pin` | owner | `{ month: "YYYY-MM", pinned: true\|false }` — pin/unpin a month to the top |
 | `POST` | `/api/settings/test` | owner | Live `getMe` + channel admin check |
 | `POST` | `/api/settings/password` | owner | Change password (rotates the session secret) |
 

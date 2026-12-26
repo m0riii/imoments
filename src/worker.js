@@ -261,6 +261,122 @@ async function delSetting(db, key) {
 }
 
 // ---------------------------------------------------------------------------
+// Month metadata: custom month labels + pinned months
+// Stored in the existing settings table (no schema migration):
+//   month_labels  -> JSON object { "2026-12": "Birthday" }
+//   pinned_months -> JSON array  [ "2026-11" ]
+// ---------------------------------------------------------------------------
+
+const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_PINNED_LIMIT = 600;
+
+function parseMonthLabels(raw) {
+  if (!raw) return {};
+  let obj;
+  try {
+    obj = JSON.parse(raw);
+  } catch (e) {
+    return {};
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+  const out = {};
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!MONTH_KEY_RE.test(k)) continue;
+    if (typeof obj[k] !== 'string') continue;
+    const v = obj[k].replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
+function parsePinnedMonths(raw) {
+  if (!raw) return [];
+  let arr;
+  try {
+    arr = JSON.parse(raw);
+  } catch (e) {
+    return [];
+  }
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  const seen = {};
+  for (let i = 0; i < arr.length; i++) {
+    const m = String(arr[i] == null ? '' : arr[i]).trim();
+    if (!MONTH_KEY_RE.test(m) || seen[m]) continue;
+    seen[m] = true;
+    out.push(m);
+    if (out.length >= MONTH_PINNED_LIMIT) break;
+  }
+  return out;
+}
+
+async function getMonthLabels(db) {
+  return parseMonthLabels(await getSetting(db, 'month_labels'));
+}
+
+async function getPinnedMonths(db) {
+  return parsePinnedMonths(await getSetting(db, 'pinned_months'));
+}
+
+async function handleGetMonthMeta(request, env) {
+  const db = env.DB;
+  return json({
+    monthLabels: await getMonthLabels(db),
+    pinnedMonths: await getPinnedMonths(db)
+  });
+}
+
+async function handleSetMonthLabel(request, env) {
+  const db = env.DB;
+  const body = await readJsonBody(request);
+  const month = String(body.month == null ? '' : body.month).trim();
+  if (!MONTH_KEY_RE.test(month)) {
+    throw new HttpError(400, 'Month must look like YYYY-MM (for example 2026-12).');
+  }
+  const label = String(body.label == null ? '' : body.label).replace(/\s+/g, ' ').trim().slice(0, 60);
+  const labels = await getMonthLabels(db);
+  if (label) labels[month] = label; else delete labels[month];
+  if (Object.keys(labels).length) await setSetting(db, 'month_labels', JSON.stringify(labels));
+  else await delSetting(db, 'month_labels');
+  return json({
+    ok: true,
+    month: month,
+    label: label,
+    monthLabels: labels,
+    pinnedMonths: await getPinnedMonths(db)
+  });
+}
+
+async function handleSetMonthPin(request, env) {
+  const db = env.DB;
+  const body = await readJsonBody(request);
+  const month = String(body.month == null ? '' : body.month).trim();
+  if (!MONTH_KEY_RE.test(month)) {
+    throw new HttpError(400, 'Month must look like YYYY-MM (for example 2026-12).');
+  }
+  const pinned = body.pinned === true || body.pinned === 1 || body.pinned === '1' || body.pinned === 'true';
+  let list = await getPinnedMonths(db);
+  if (pinned) {
+    if (list.indexOf(month) === -1) list.push(month);
+    list.sort();
+    list.reverse();
+  } else {
+    list = list.filter(function (m) { return m !== month; });
+  }
+  if (list.length) await setSetting(db, 'pinned_months', JSON.stringify(list));
+  else await delSetting(db, 'pinned_months');
+  return json({
+    ok: true,
+    month: month,
+    pinned: pinned,
+    pinnedMonths: list,
+    monthLabels: await getMonthLabels(db)
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Session (HMAC-signed cookie, secret lives in D1 settings)
 // ---------------------------------------------------------------------------
 
@@ -510,7 +626,9 @@ async function handleStatus(request, env) {
     authenticated: true,
     botUsername: (await getSetting(db, 'bot_username')) || '',
     channelId: (await getSetting(db, 'channel_id')) || '',
-    channelTitle: (await getSetting(db, 'channel_title')) || ''
+    channelTitle: (await getSetting(db, 'channel_title')) || '',
+    monthLabels: await getMonthLabels(db),
+    pinnedMonths: await getPinnedMonths(db)
   });
 }
 
@@ -797,7 +915,9 @@ async function handleListPhotos(request, env) {
     photos: (rows.results || []).map(mapPhoto),
     total: total,
     limit: limit,
-    offset: offset
+    offset: offset,
+    monthLabels: await getMonthLabels(db),
+    pinnedMonths: await getPinnedMonths(db)
   });
 }
 
@@ -931,36 +1051,53 @@ async function handlePhotoFile(request, env, id) {
   if (!row) throw new HttpError(404, 'Photo not found');
   const token = await requireBotToken(db);
 
-  const useThumb = wantThumb && !!row.tg_thumb_file_id;
-  const fileId = useThumb ? row.tg_thumb_file_id : row.tg_file_id;
-  let fileInfo;
-  try {
-    fileInfo = await tg(token, 'getFile', { file_id: fileId }, true);
-  } catch (err) {
-    if (err instanceof TgError) return json({ error: friendlyTelegramError(err) }, { status: 502 });
-    throw err;
-  }
-  if (!fileInfo || !fileInfo.file_path) {
-    return json({ error: 'Telegram did not return a file path for this photo.' }, { status: 502 });
+  // Try the Telegram thumbnail first (when asked), then fall back to the original document so a
+  // missing/expired thumbnail file id never leaves the photo card blank.
+  const candidates = [];
+  if (wantThumb && row.tg_thumb_file_id) candidates.push({ fileId: row.tg_thumb_file_id, thumb: true });
+  candidates.push({ fileId: row.tg_file_id, thumb: false });
+
+  let lastError = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    let fileInfo;
+    try {
+      fileInfo = await tg(token, 'getFile', { file_id: cand.fileId }, true);
+    } catch (err) {
+      if (err instanceof TgError) {
+        lastError = friendlyTelegramError(err);
+        continue;
+      }
+      throw err;
+    }
+    if (!fileInfo || !fileInfo.file_path) {
+      lastError = 'Telegram did not return a file path for this photo.';
+      continue;
+    }
+
+    const upstream = await fetch(TELEGRAM_API + '/file/bot' + token + '/' + fileInfo.file_path);
+    if (!upstream.ok || !upstream.body) {
+      lastError = 'Could not download the file from Telegram (HTTP ' + upstream.status + ').';
+      continue;
+    }
+
+    const headers = new Headers();
+    headers.set('Content-Type', cand.thumb ? 'image/jpeg' : guessMime(fileInfo.file_path, row.mime_type));
+    // A photo id's bytes never change, so thumbnails/originals are cacheable for a week: scrolling or
+    // reloading the album then never re-hits the Telegram Bot API for photos already seen.
+    headers.set('Cache-Control', 'private, max-age=604800, immutable');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    const len = upstream.headers.get('Content-Length');
+    if (len) headers.set('Content-Length', len);
+    if (wantDownload) {
+      const asciiName = String(row.filename).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+      const encoded = encodeURIComponent(row.filename).replace(/['()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
+      headers.set('Content-Disposition', 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encoded);
+    }
+    return new Response(upstream.body, { status: 200, headers: headers });
   }
 
-  const upstream = await fetch(TELEGRAM_API + '/file/bot' + token + '/' + fileInfo.file_path);
-  if (!upstream.ok || !upstream.body) {
-    return json({ error: 'Could not download the file from Telegram (HTTP ' + upstream.status + ').' }, { status: 502 });
-  }
-
-  const headers = new Headers();
-  headers.set('Content-Type', useThumb ? 'image/jpeg' : guessMime(fileInfo.file_path, row.mime_type));
-  headers.set('Cache-Control', 'private, max-age=86400');
-  headers.set('X-Content-Type-Options', 'nosniff');
-  const len = upstream.headers.get('Content-Length');
-  if (len) headers.set('Content-Length', len);
-  if (wantDownload) {
-    const asciiName = String(row.filename).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
-    const encoded = encodeURIComponent(row.filename).replace(/['()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
-    headers.set('Content-Disposition', 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encoded);
-  }
-  return new Response(upstream.body, { status: 200, headers: headers });
+  return json({ error: lastError || 'Could not load this photo from Telegram.' }, { status: 502 });
 }
 
 async function handleUpdatePhoto(request, env, id) {
@@ -1066,7 +1203,9 @@ async function handleExport(request, env) {
     exportedAt: nowIso(),
     note: 'Index backup only. Photos stay in your private Telegram channel; this file contains Telegram file references, not the images.',
     albums: albums,
-    photos: photos
+    photos: photos,
+    monthLabels: await getMonthLabels(db),
+    pinnedMonths: await getPinnedMonths(db)
   });
 }
 
@@ -1158,7 +1297,28 @@ async function handleImport(request, env) {
     }
     photosImported++;
   }
+  await handleImportMonthMeta(db, body);
   return json({ ok: true, albumsImported: albumsImported, photosImported: photosImported, skipped: skipped });
+}
+
+async function handleImportMonthMeta(db, body) {
+  if (body && body.monthLabels && typeof body.monthLabels === 'object' && !Array.isArray(body.monthLabels)) {
+    const existing = await getMonthLabels(db);
+    const incoming = parseMonthLabels(JSON.stringify(body.monthLabels));
+    const keys = Object.keys(incoming);
+    for (let i = 0; i < keys.length; i++) existing[keys[i]] = incoming[keys[i]];
+    if (Object.keys(existing).length) await setSetting(db, 'month_labels', JSON.stringify(existing));
+  }
+  if (body && Array.isArray(body.pinnedMonths)) {
+    const existing = await getPinnedMonths(db);
+    const incoming = parsePinnedMonths(JSON.stringify(body.pinnedMonths));
+    for (let i = 0; i < incoming.length; i++) {
+      if (existing.indexOf(incoming[i]) === -1) existing.push(incoming[i]);
+    }
+    existing.sort();
+    existing.reverse();
+    if (existing.length) await setSetting(db, 'pinned_months', JSON.stringify(existing.slice(0, MONTH_PINNED_LIMIT)));
+  }
 }
 
 async function handleTestConnection(request, env) {
@@ -1255,6 +1415,9 @@ async function routeApi(request, env) {
 
   if (path === '/api/export' && method === 'GET') return handleExport(request, env);
   if (path === '/api/import' && method === 'POST') return handleImport(request, env);
+  if (path === '/api/month-meta' && method === 'GET') return handleGetMonthMeta(request, env);
+  if (path === '/api/month-label' && method === 'POST') return handleSetMonthLabel(request, env);
+  if (path === '/api/month-pin' && method === 'POST') return handleSetMonthPin(request, env);
   if (path === '/api/settings/test' && method === 'POST') return handleTestConnection(request, env);
   if (path === '/api/settings/password' && method === 'POST') return handleChangePassword(request, env);
 
