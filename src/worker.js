@@ -1051,36 +1051,53 @@ async function handlePhotoFile(request, env, id) {
   if (!row) throw new HttpError(404, 'Photo not found');
   const token = await requireBotToken(db);
 
-  const useThumb = wantThumb && !!row.tg_thumb_file_id;
-  const fileId = useThumb ? row.tg_thumb_file_id : row.tg_file_id;
-  let fileInfo;
-  try {
-    fileInfo = await tg(token, 'getFile', { file_id: fileId }, true);
-  } catch (err) {
-    if (err instanceof TgError) return json({ error: friendlyTelegramError(err) }, { status: 502 });
-    throw err;
-  }
-  if (!fileInfo || !fileInfo.file_path) {
-    return json({ error: 'Telegram did not return a file path for this photo.' }, { status: 502 });
+  // Try the Telegram thumbnail first (when asked), then fall back to the original document so a
+  // missing/expired thumbnail file id never leaves the photo card blank.
+  const candidates = [];
+  if (wantThumb && row.tg_thumb_file_id) candidates.push({ fileId: row.tg_thumb_file_id, thumb: true });
+  candidates.push({ fileId: row.tg_file_id, thumb: false });
+
+  let lastError = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    let fileInfo;
+    try {
+      fileInfo = await tg(token, 'getFile', { file_id: cand.fileId }, true);
+    } catch (err) {
+      if (err instanceof TgError) {
+        lastError = friendlyTelegramError(err);
+        continue;
+      }
+      throw err;
+    }
+    if (!fileInfo || !fileInfo.file_path) {
+      lastError = 'Telegram did not return a file path for this photo.';
+      continue;
+    }
+
+    const upstream = await fetch(TELEGRAM_API + '/file/bot' + token + '/' + fileInfo.file_path);
+    if (!upstream.ok || !upstream.body) {
+      lastError = 'Could not download the file from Telegram (HTTP ' + upstream.status + ').';
+      continue;
+    }
+
+    const headers = new Headers();
+    headers.set('Content-Type', cand.thumb ? 'image/jpeg' : guessMime(fileInfo.file_path, row.mime_type));
+    // A photo id's bytes never change, so thumbnails/originals are cacheable for a week: scrolling or
+    // reloading the album then never re-hits the Telegram Bot API for photos already seen.
+    headers.set('Cache-Control', 'private, max-age=604800, immutable');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    const len = upstream.headers.get('Content-Length');
+    if (len) headers.set('Content-Length', len);
+    if (wantDownload) {
+      const asciiName = String(row.filename).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+      const encoded = encodeURIComponent(row.filename).replace(/['()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
+      headers.set('Content-Disposition', 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encoded);
+    }
+    return new Response(upstream.body, { status: 200, headers: headers });
   }
 
-  const upstream = await fetch(TELEGRAM_API + '/file/bot' + token + '/' + fileInfo.file_path);
-  if (!upstream.ok || !upstream.body) {
-    return json({ error: 'Could not download the file from Telegram (HTTP ' + upstream.status + ').' }, { status: 502 });
-  }
-
-  const headers = new Headers();
-  headers.set('Content-Type', useThumb ? 'image/jpeg' : guessMime(fileInfo.file_path, row.mime_type));
-  headers.set('Cache-Control', 'private, max-age=86400');
-  headers.set('X-Content-Type-Options', 'nosniff');
-  const len = upstream.headers.get('Content-Length');
-  if (len) headers.set('Content-Length', len);
-  if (wantDownload) {
-    const asciiName = String(row.filename).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
-    const encoded = encodeURIComponent(row.filename).replace(/['()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
-    headers.set('Content-Disposition', 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encoded);
-  }
-  return new Response(upstream.body, { status: 200, headers: headers });
+  return json({ error: lastError || 'Could not load this photo from Telegram.' }, { status: 502 });
 }
 
 async function handleUpdatePhoto(request, env, id) {
