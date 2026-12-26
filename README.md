@@ -1,0 +1,237 @@
+# 📸 Mori Album
+
+**An unlimited, private cloud photo album PWA — powered by Cloudflare Workers + D1 + a private Telegram channel.**
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)
+![License](https://img.shields.io/badge/license-MIT-0ea5e9)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-34d399)
+![PWA](https://img.shields.io/badge/PWA-installable-0284c7)
+
+> Persian guide below · راهنمای فارسی پایین‌تر است ↓
+
+---
+
+## ✨ What is Mori Album?
+
+Your own Google Photos–style private gallery, running **100% on Cloudflare's free tier**:
+
+- **Cloudflare Worker** — serves the app and the API (no server to manage)
+- **Cloudflare D1** — stores album metadata, tags, captions, favorites (the index)
+- **Your private Telegram channel** — stores the actual photos/files via a bot you own (unlimited, free)
+- **Zero paid services, zero third-party analytics, no tracking.** Your photos never touch anyone else's cloud.
+
+| Light · Icy Sky-Blue | Dark · Obsidian-Emerald |
+| --- | --- |
+| ![Light theme](screenshots/app-light.png) | ![Dark theme](screenshots/app-dark.png) |
+
+| 3-step Setup Wizard | Fullscreen Lightbox |
+| --- | --- |
+| ![Setup wizard](screenshots/setup-wizard.png) | ![Lightbox](screenshots/lightbox.png) |
+
+Approved visual DNA (liquid glass):
+
+| Light · Icy Sky-Blue | Dark · Obsidian-Emerald |
+| --- | --- |
+| ![Light mockup](screenshots/light-blue.png) | ![Dark mockup](screenshots/dark-emerald.png) |
+
+---
+
+## 🎯 Features
+
+- **Liquid-glass PWA** — two themes (auto `prefers-color-scheme` + ☀️/🌙 toggle saved in `localStorage`), frosted glass cards, **Vazirmatn** for crisp Persian (RTL) and **Inter** for English (LTR), instant **FA / EN** toggle, installable to home screen, offline app shell.
+- **Effortless 3-step setup wizard** (≈ 2 minutes, inside the app):
+  1. **Connect your Telegram bot** — paste the token from [@BotFather](https://t.me/BotFather), hit *Verify* → live badge `✅ @your_bot connected!`
+  2. **Auto-detect your private channel** — add the bot as Admin, send any message, tap *Auto-Detect Channel* (or paste the `-100…` ID manually)
+  3. **Set your unlock password** — PBKDF2-SHA256 (100,000 iterations + random salt), signed `HttpOnly` session cookie
+- **Upload** — click *Upload* or drag & drop. Photos are sent to your private channel as Telegram **documents** (original bytes, full resolution). Sequential upload queue with progress bars and clean per-file errors.
+- **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors.
+- **Fullscreen lightbox** — keyboard `←` `→` `Esc`, `F` to favorite, zoom, download original, edit album/tags/caption, delete (removes the message from Telegram too).
+- **Albums** — create, rename, recolor, delete; 5 friendly starter albums (Travel / Receipts & Docs / Work / Family / Screenshots).
+- **Settings** — *Test Connection*, change password (rotates the session secret), **Export Index (JSON)**, **Import Index (JSON)**, lock/sign-out.
+- **Security first** — the bot token never leaves the Worker; every image is streamed through `/api/photos/:id/file`, so the Telegram file URL (which embeds the token) is never exposed. Setup endpoints automatically lock after setup completes.
+
+---
+
+## 🚀 Deploy in 3 steps
+
+### Option A — One-click (creates the Worker + D1 for you)
+
+1. Click **[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)** and sign in with your Cloudflare account.
+2. Approve the new repository and click **Deploy** — Cloudflare creates the Worker `mori-album`, provisions the `mori-album-db` D1 database and deploys.
+3. Open the Worker URL (e.g. `https://mori-album.<your-subdomain>.workers.dev`) and complete the 3-step setup wizard.
+
+### Option B — From the terminal (Wrangler)
+
+```bash
+git clone https://github.com/m0riii/mori-album.git
+cd mori-album
+npm install
+
+# 1. Create the D1 database and copy the printed database_id into wrangler.toml
+npx wrangler d1 create mori-album-db
+
+# 2. Deploy (schema is created automatically on the first API call)
+npx wrangler deploy
+```
+
+Then open the printed `*.workers.dev` URL and finish the wizard.
+
+> **Before you upload:** get a bot token from [@BotFather](https://t.me/BotFather) (`/newbot`), create a **private** Telegram channel, add your bot as **Admin** with *Post messages* + *Delete messages* permissions, and send any message in the channel.
+
+> ⚠️ **First-run note:** until you finish the wizard, the setup endpoints are open to anyone who knows your URL. Deploy, then open the URL and complete the 3 steps right away.
+
+---
+
+## 🧠 How it works
+
+```
+┌──────────────────────────┐        ┌───────────────────────────────────────┐
+│  Browser (PWA)           │  /api  │  Cloudflare Worker  (src/worker.js)   │
+│  public/index.html       ├───────►│  · session cookie (HMAC-SHA256)       │
+│  public/app.js           │        │  · password hash (PBKDF2-SHA256)      │
+│  public/styles.css       │◄───────│  · streams images, never leaks token  │
+└──────────────────────────┘        └───────────────┬──────────┬────────────┘
+                                                    │          │
+                                         ┌──────────▼──┐   ┌───▼───────────────────────┐
+                                         │  D1 (index) │   │ Telegram Bot API          │
+                                         │  settings   │   │  sendDocument / getFile   │
+                                         │  albums     │   │  deleteMessage            │
+                                         │  photos     │   │  → your private channel   │
+                                         └─────────────┘   └───────────────────────────┘
+```
+
+| File | Purpose |
+| --- | --- |
+| `src/worker.js` | Worker: router, auth, setup wizard API, Telegram calls, D1 queries, image proxy |
+| `public/index.html` | App shell (login, wizard, gallery, lightbox, settings, album modal) |
+| `public/app.js` | Vanilla JS front-end: i18n (FA/EN), theme, gallery, uploads (XHR progress), lightbox |
+| `public/styles.css` | Liquid-glass design system — Icy Sky-Blue light / Obsidian-Emerald dark |
+| `public/sw.js` | Service worker (app-shell cache; `/api/*` always network) |
+| `public/manifest.webmanifest` | PWA manifest + icons |
+| `public/fonts/` | `Vazirmatn.woff2` (Persian), `Inter-latin.woff2` + `Inter-latin-ext.woff2` (English) |
+| `public/_headers` | CSP + security headers + long-term font caching |
+| `migrations/0001_init.sql` | Same schema as the auto-init, for `wrangler d1 migrations apply` |
+
+The Worker runs **`ensureSchema()` on the first API call** — tables + indexes are created and the 5 starter albums are seeded automatically, so you never need to run a migration by hand.
+
+---
+
+## 🔌 API overview (all under `/api`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/status` | public | `{ setupComplete, authenticated }` (+ bot/channel info after login) |
+| `POST` | `/api/auth/login` | public | Unlock with password → sets the session cookie (5-try lockout) |
+| `POST` | `/api/auth/logout` | public | Clears the cookie |
+| `POST` | `/api/setup/bot` | setup only | Verify token via `getMe`, store bot username |
+| `POST` | `/api/setup/channel/detect` | setup only | Scan `getUpdates` for a `-100…` channel post, verify admin rights |
+| `POST` | `/api/setup/channel` | setup only | Manual channel ID fallback |
+| `POST` | `/api/setup/password` | setup only | Hash password, create session secret, lock setup |
+| `GET/POST` | `/api/albums` | owner | List (with counts) / create albums |
+| `PATCH/DELETE` | `/api/albums/:id` | owner | Edit / delete an album (photos become unassigned) |
+| `GET` | `/api/photos` | owner | Filter: `album`, `favorites=1`, `q`, `sort=added`, `limit`, `offset` |
+| `POST` | `/api/photos/upload` | owner | `multipart/form-data` (`files`, `albumId`, `meta`) → `sendDocument` → D1 |
+| `GET` | `/api/photos/:id/file` | owner | Streams the photo (`?thumb=1` thumbnail, `?dl=1` attachment); token stays server-side |
+| `PATCH` | `/api/photos/:id` | owner | Update `albumId`, `tags`, `caption`, `isFavorite`, `takenDate`, `filename` |
+| `DELETE` | `/api/photos/:id` | owner | Deletes the Telegram message + D1 row |
+| `GET` | `/api/export` | owner | Full index backup (JSON) |
+| `POST` | `/api/import` | owner | Restore/merge an index backup |
+| `POST` | `/api/settings/test` | owner | Live `getMe` + channel admin check |
+| `POST` | `/api/settings/password` | owner | Change password (rotates the session secret) |
+
+---
+
+## ⚠️ Honest limits (Telegram Bot API)
+
+Mori Album uses the **free Telegram Bot API**, which has two hard file-size caps:
+
+| Operation | Limit |
+| --- | --- |
+| **Upload** (`sendDocument`) | up to **50 MB** per file (Telegram) |
+| **Download** (`getFile` / serving a photo back) | **20 MB** per file (Telegram) |
+
+Because the album must be able to *serve back* what you upload, **Mori Album caps each file at 20 MB** and shows a clear error for anything larger. That covers almost every photo and screenshot; multi-minute videos or huge RAW files won't work. Other practical notes:
+
+- Files are stored in your **private Telegram channel** as documents, so the original bytes are preserved (no Telegram recompression). Telegram generates thumbnails for images and most documents; files without a thumbnail show a clean file tile.
+- Telegram channels are unlimited for normal use, but they are still Telegram's service — treat this as your own private cloud, not a guaranteed archival SLA.
+- Channel auto-detect uses `getUpdates`. If you ever set a webhook on the same bot, auto-detect is blocked; use the manual Channel ID field instead.
+- Cloudflare Workers free plan: 100,000 requests/day and 10 ms CPU per request — normal personal use fits easily (uploads/downloads are mostly I/O wait).
+- Login lockout: 5 wrong passwords → 5-minute cool-down. Setup is locked forever once completed (only the signed-in owner can change settings).
+
+---
+
+## 🛠 Local development
+
+```bash
+npm install
+npx wrangler d1 create mori-album-db     # paste the id into wrangler.toml
+npm run db:migrate:local                 # optional — the Worker auto-creates the schema
+npm run dev                              # http://localhost:8787
+```
+
+Useful scripts (`package.json`):
+
+```bash
+npm run check                 # node --check on worker.js, app.js, sw.js
+npm run db:migrate:remote     # optional D1 migration for the schema in migrations/
+npm run deploy                # wrangler deploy
+```
+
+---
+
+## 🔐 Privacy & security
+
+- The **bot token**, **password hash**, **salt** and **session secret** exist only in your D1 `settings` table and are never returned by any API.
+- The unlock password is hashed with **PBKDF2-SHA256, 100,000 iterations** and a random 128-bit salt. Login uses constant-time comparison.
+- Sessions are `HttpOnly`, `SameSite=Lax`, signed with HMAC-SHA256 (30 days); changing the password rotates the secret and signs every browser out.
+- Photo bytes are proxied through the Worker — no Telegram URL, and therefore no token, ever reaches the browser.
+- Strict CSP + `nosniff`, no inline scripts, no third-party requests, no external fonts/CDNs, no analytics.
+- Everything runs in **your** Cloudflare account and **your** Telegram bot/channel. This repository contains zero secrets, tokens, emails or personal photos.
+
+---
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 Mori
+
+---
+
+<div dir="rtl">
+
+## 🇮🇷 راهنمای فارسی
+
+**Mori Album** یک آلبوم عکس ابری خصوصی و نامحدود است که کاملاً روی سرویس رایگان **Cloudflare Workers + D1** و **کانال خصوصی تلگرام خودت** اجرا می‌شود — بدون سرور، بدون سرویس پولی و بدون هیچ ردیابی.
+
+### ویژگی‌ها
+- **طراحی شیشه مایع** با دو تم: روشن آبی‌یخی و تیره زمردی-مشکی (تشخیص خودکار از سیستم + دکمه ☀️/🌙)، فونت **وزیرمتن** برای فارسی (راست‌به‌چپ) و **Inter** برای انگلیسی، تغییر آنی زبان **FA / EN**، و قابلیت نصب به‌عنوان اپ (PWA).
+- **راه‌اندازی سه‌مرحله‌ای (حدود ۲ دقیقه):** ۱) توکن ربات @BotFather را بچسبان و «تأیید» بزن؛ ۲) کانال خصوصی بساز، ربات را ادمین کن، یک پیام بفرست و «تشخیص خودکار کانال» را بزن (یا شناسه ‎-100… را دستی وارد کن)؛ ۳) گذرواژه قفل را تعیین کن (هش PBKDF2-SHA256 با صد هزار دور).
+- **بارگذاری با کشیدن و رها کردن** یا دکمه Upload؛ فایل‌ها به‌صورت سند (Document) در کانال خصوصی ذخیره می‌شوند تا **کیفیت اصلی** حفظ شود، با نوار پیشرفت و پیام خطای واضح.
+- **گالری** ستونی یا شبکه‌ای، گروه‌بندی بر اساس ماه یا روز، جستجوی فوری در نام فایل/توضیح/برچسب، علاقه‌مندی‌ها، اخیر و آلبوم‌های قابل‌ساخت.
+- **نمایش تمام‌صفحه** با کلیدهای ← → Esc، بزرگ‌نمایی، دانلود اصل فایل، ویرایش آلبوم/برچسب/توضیح و حذف (پیام از تلگرام هم پاک می‌شود).
+- **تنظیمات:** تست اتصال، تغییر گذرواژه، دریافت/بازیابی ایندکس (JSON) و قفل آلبوم.
+
+### استقرار در ۳ قدم
+۱. روی دکمه **Deploy to Cloudflare** در بالای همین صفحه بزن و وارد حسابت شو (D1 و Worker خودکار ساخته می‌شوند).
+۲. یا با ترمینال:
+```bash
+git clone https://github.com/m0riii/mori-album.git && cd mori-album
+npm install
+npx wrangler d1 create mori-album-db   # شناسه چاپ‌شده را در wrangler.toml بگذار
+npx wrangler deploy
+```
+۳. آدرس Worker را باز کن و ویزارد سه‌مرحله‌ای را کامل کن. جدول‌ها و ۵ آلبوم پیش‌فرض در اولین درخواست به‌صورت خودکار ساخته می‌شوند.
+
+> نکته: تا وقتی ویزارد را کامل نکرده‌ای، صفحه راه‌اندازی برای هر کسی که آدرس را بداند باز است؛ بعد از Deploy سریع آن را باز کن و سه قدم را تمام کن.
+
+### محدودیت‌های صادقانه (Telegram Bot API)
+- سقف **بارگذاری** در تلگرام ۵۰ مگابایت است، اما سقف **دریافت/نمایش** (getFile) **۲۰ مگابایت** است؛ به همین دلیل Mori Album هر فایل بزرگ‌تر از **۲۰ مگابایت** را نمی‌پذیرد و خطای واضح نشان می‌دهد.
+- عکس‌ها به‌صورت سند ذخیره می‌شوند تا تلگرام کیفیتشان را کم نکند؛ تلگرام برای عکس‌ها و بیشتر سندها بندانگشتی می‌سازد.
+- اگر روی ربات وبهوک تنظیم شده باشد، «تشخیص خودکار کانال» کار نمی‌کند؛ شناسه کانال را دستی وارد کن.
+- پس از ۵ بار گذرواژه اشتباه، ورود ۵ دقیقه قفل می‌شود. پس از اتمام راه‌اندازی، مسیرهای setup برای همیشه قفل می‌شوند.
+
+### امنیت
+توکن ربات، هش گذرواژه و نشست فقط در D1 می‌مانند و هرگز به مرورگر فرستاده نمی‌شوند؛ تصاویر از طریق Worker جریان پیدا می‌کنند تا آدرس فایل تلگرام (که توکن در آن است) هرگز لو نرود. هیچ سرویس خارجی، فونت آنلاین یا آنالیتیکی در کار نیست.
+
+**ساخته شده توسط Mori با ❤️**
+
+</div>
