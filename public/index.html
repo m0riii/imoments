@@ -10,8 +10,10 @@
   <meta property="og:description" content="Your own private Google Photos alternative on Cloudflare Workers + D1 + a private Telegram channel.">
   <title>Mori Album</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
@@ -182,7 +184,7 @@
   <header class="topbar">
     <button class="icon-btn glass-btn menu-btn" type="button" data-action="toggle-sidebar" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg></button>
     <div class="brand">
-      <div class="orb"></div>
+      <img src="/icon-192.png" class="brand-lens-icon" alt="Mori Album">
       <div class="brand-text">
         <div class="brand-title">Mori Album</div>
         <div class="brand-sub" data-i18n="brandSub">Private Cloud · Telegram + Cloudflare D1</div>
@@ -250,6 +252,25 @@
       </div>
     </main>
   </div>
+
+  <!-- Mobile floating frosted-glass bottom navigation -->
+  <nav class="mobile-nav" id="mobile-nav" aria-label="Album navigation">
+    <button class="mobile-nav-item active" type="button" data-mobile-nav="photos" data-view="all" data-i18n-title="allPhotos" title="All Photos">
+      <svg class="ico"><use href="#i-image"/></svg><span data-i18n="navPhotos">Photos</span>
+    </button>
+    <button class="mobile-nav-item" type="button" data-mobile-nav="albums" data-action="mobile-albums" data-i18n-title="albums" title="Albums">
+      <svg class="ico"><use href="#i-folder"/></svg><span data-i18n="navAlbums">Albums</span>
+    </button>
+    <button class="mobile-nav-item" type="button" data-mobile-nav="pinned" data-view="favorites" data-i18n-title="navPinned" title="Pinned">
+      <svg class="ico"><use href="#i-pin"/></svg><span data-i18n="navPinned">Pinned</span>
+    </button>
+    <button class="mobile-nav-item" type="button" data-mobile-nav="search" data-action="mobile-search" data-i18n-title="navSearch" title="Search">
+      <svg class="ico"><use href="#i-search"/></svg><span data-i18n="navSearch">Search</span>
+    </button>
+    <button class="mobile-nav-item" type="button" data-mobile-nav="settings" data-action="open-settings" data-i18n-title="settings" title="Settings">
+      <svg class="ico"><use href="#i-gear"/></svg><span data-i18n="navSettings">Settings</span>
+    </button>
+  </nav>
 
   <div class="sync-pill" id="sync-pill"><span class="dot"></span><span data-i18n="statusSynced">Synced · D1 Index</span></div>
 

@@ -137,6 +137,14 @@
       viewMasonry: 'Masonry view',
       viewGrid: 'Grid view',
       loadMore: 'Load more',
+      navPhotos: 'Photos',
+      navAlbums: 'Albums',
+      navPinned: 'Pinned',
+      navSearch: 'Search',
+      navSettings: 'Settings',
+      timelineKicker: 'PINNED TIMELINE',
+      timelineHint: 'Tap a deck to jump to its month',
+      deckJump: 'Jump to {month}',
       editMonthLabel: 'Name this month',
       monthLabelPlaceholder: 'Name this month (e.g. Birthday)',
       monthLabelTag: 'Month label',
@@ -285,6 +293,14 @@
       viewMasonry: 'نمای ستونی',
       viewGrid: 'نمای شبکه‌ای',
       loadMore: 'بیشتر',
+      navPhotos: 'عکس‌ها',
+      navAlbums: 'آلبوم‌ها',
+      navPinned: 'پین‌شده‌ها',
+      navSearch: 'جستجو',
+      navSettings: 'تنظیمات',
+      timelineKicker: 'خط زمانی سنجاق‌شده',
+      timelineHint: 'روی هر دسته بزن تا به همان ماه برود',
+      deckJump: 'رفتن به {month}',
       editMonthLabel: 'نام‌گذاری این ماه',
       monthLabelPlaceholder: 'اسم این ماه (مثلاً تولد)',
       monthLabelTag: 'برچسب ماه',
@@ -817,6 +833,28 @@
     $$('#albums-nav .nav-item').forEach(function (btn) {
       btn.classList.toggle('active', activeView === 'album' && Number(btn.getAttribute('data-album-id')) === state.albumId);
     });
+    updateMobileNav();
+  }
+
+  function updateMobileNav() {
+    var nav = $('#mobile-nav');
+    if (!nav) return;
+    var sb = $('#sidebar');
+    var sidebarOpen = !!(sb && sb.classList.contains('open'));
+    var settingsOpen = !!($('#settings-modal') && !$('#settings-modal').hidden);
+    var activeEl = document.activeElement;
+    var searchFocused = !!(activeEl && activeEl.id === 'search-input');
+    var activeKey = null;
+    if (settingsOpen) activeKey = 'settings';
+    else if (state.query || searchFocused) activeKey = 'search';
+    else if (sidebarOpen || state.view === 'album') activeKey = 'albums';
+    else if (state.view === 'favorites') activeKey = 'pinned';
+    else if (state.view === 'all' || state.view === 'recent' || state.view === 'date') activeKey = 'photos';
+    $$('.mobile-nav-item', nav).forEach(function (btn) {
+      var active = btn.getAttribute('data-mobile-nav') === activeKey;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-current', active ? 'page' : 'false');
+    });
   }
 
   function updateHeader() {
@@ -1005,6 +1043,66 @@
     return !!(state.pinnedMonths && state.pinnedMonths.indexOf(key) !== -1);
   }
 
+  function deckMediaHtml(p) {
+    if (isImage(p)) {
+      return '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="eager" decoding="async">';
+    }
+    return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
+  }
+
+  function timelineDeckHtml(groups) {
+    var cards = '';
+    groups.forEach(function (g) {
+      if (!g || !g.key || g.isDay) return;
+      var images = g.photos.filter(isImage);
+      var picks = (images.length ? images : g.photos).slice(0, 3);
+      if (!picks.length) return;
+      var pinned = isMonthPinned(g.key);
+      var custom = monthLabelFor(g.key);
+      var countText = g.photos.length === 1 ? t('photoCountOne') : t('photoCount', { n: fmtNum(g.photos.length) });
+      var stack = '';
+      if (picks[2]) {
+        stack += '<span class="deck-card deck-left">' + deckMediaHtml(picks[1]) + '</span>';
+        stack += '<span class="deck-card deck-right">' + deckMediaHtml(picks[2]) + '</span>';
+      } else if (picks[1]) {
+        stack += '<span class="deck-card deck-left">' + deckMediaHtml(picks[1]) + '</span>';
+      }
+      stack += '<span class="deck-card deck-front">' + deckMediaHtml(picks[0]) + '</span>';
+      var tagHtml = '';
+      if (custom) {
+        tagHtml = '<span class="deck-tag' + (pinned ? ' pinned' : '') + '"><svg class="ico"><use href="#' + (pinned ? 'i-pin' : 'i-tag') + '"/></svg><span dir="auto">' + esc(custom) + '</span></span>';
+      } else if (pinned) {
+        tagHtml = '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>';
+      }
+      var aria = t('deckJump', { month: g.label }) + ' · ' + countText;
+      cards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
+        '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
+        '<span class="deck-stack has-' + picks.length + '">' + stack + '</span>' +
+        '<span class="deck-label">' +
+          '<span class="deck-month">' + esc(g.label) + '</span>' +
+          '<span class="deck-pills">' + tagHtml + '<span class="deck-count-pill">' + esc(countText) + '</span></span>' +
+        '</span>' +
+      '</button>';
+    });
+    if (!cards) return '';
+    return '<section class="timeline-deck" aria-label="' + esc(t('timelineKicker')) + '">' +
+      '<div class="timeline-head"><span class="timeline-kicker">' + esc(t('timelineKicker')) + '</span><span class="timeline-hint">' + esc(t('timelineHint')) + '</span></div>' +
+      '<div class="timeline-scroll"><div class="timeline-track"><span class="timeline-rail" aria-hidden="true"></span>' + cards + '</div></div>' +
+    '</section>';
+  }
+
+  function scrollToMonth(month) {
+    if (!month) return;
+    var sec = document.getElementById('month-' + month);
+    if (!sec) return;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sec.classList.remove('month-flash');
+    void sec.offsetWidth;
+    sec.classList.add('month-flash');
+    clearTimeout(sec._flashTimer);
+    sec._flashTimer = setTimeout(function () { sec.classList.remove('month-flash'); }, 1800);
+  }
+
   function monthHeadHtml(g) {
     if (!g.label) return '';
     if (g.isDay) return '<h2 class="month-title">' + esc(g.label) + '</h2>';
@@ -1143,9 +1241,13 @@
       return;
     }
     var groups = groupPhotos(state.photos);
-    var out = '';
+    var monthly = v !== 'recent' && v !== 'date' && v !== 'search';
+    var out = monthly ? timelineDeckHtml(groups) : '';
     groups.forEach(function (g) {
-      out += '<section class="month-section' + (g.isDay ? '' : (isMonthPinned(g.key) ? ' pinned' : '')) + '">';
+      var rem = g.photos.length % 4;
+      var cls = 'month-section' + (g.isDay ? '' : (isMonthPinned(g.key) ? ' pinned' : '')) + (g.key && !g.isDay ? ' count-' + g.photos.length + (rem ? ' rem-' + rem : '') : '');
+      var attrs = g.key ? ' id="month-' + esc(g.key) + '" data-month-section="' + esc(g.key) + '"' : '';
+      out += '<section class="' + cls + '"' + attrs + '>';
       out += monthHeadHtml(g);
       out += '<div class="masonry">' + g.photos.map(photoCardHtml).join('') + '</div></section>';
     });
@@ -1160,6 +1262,9 @@
     if (!root) return;
     $$('.card-media.is-loading img', root).forEach(function (img) {
       if (img.complete && img.naturalWidth > 0) markMediaLoaded(img);
+    });
+    $$('.deck-card img', root).forEach(function (img) {
+      if (img.complete && img.naturalWidth > 0 && img.closest) img.closest('.deck-card').classList.add('is-loaded');
     });
   }
 
@@ -1528,6 +1633,7 @@
     $('#set-new-pw').value = '';
     $('#settings-modal').hidden = false;
     closeSidebar();
+    updateMobileNav();
   }
 
   async function testConnection() {
@@ -1907,11 +2013,13 @@
   function openSidebar() {
     $('#sidebar').classList.add('open');
     $('#sidebar-backdrop').classList.add('open');
+    updateMobileNav();
   }
   function closeSidebar() {
     var sb = $('#sidebar'), bd = $('#sidebar-backdrop');
     if (sb) sb.classList.remove('open');
     if (bd) bd.classList.remove('open');
+    updateMobileNav();
   }
 
   // Keep the sticky sidebar exactly as tall as the viewport below the (possibly wrapped) topbar
@@ -1949,6 +2057,8 @@
     // Search
     var searchTimer = null;
     var searchInput = $('#search-input');
+    searchInput.addEventListener('focus', updateMobileNav);
+    searchInput.addEventListener('blur', updateMobileNav);
     searchInput.addEventListener('input', function () {
       var val = searchInput.value;
       $('#search-clear').hidden = !val;
@@ -2019,11 +2129,15 @@
     $('#gallery').addEventListener('load', function (e) {
       var img = e.target;
       if (!img || img.tagName !== 'IMG') return;
+      var deckCard = img.closest ? img.closest('.deck-card') : null;
+      if (deckCard) { deckCard.classList.add('is-loaded'); return; }
       markMediaLoaded(img);
     }, true);
     $('#gallery').addEventListener('error', function (e) {
       var img = e.target;
       if (!img || img.tagName !== 'IMG') return;
+      var deckCard = img.closest ? img.closest('.deck-card') : null;
+      if (deckCard) { deckCard.classList.add('is-error'); return; }
       var card = img.closest ? img.closest('.card') : null;
       if (!card) return;
       var id = card.getAttribute('data-id');
@@ -2068,6 +2182,10 @@
         e.preventDefault();
         e.stopPropagation();
         toggleMonthPin(el);
+      } else if (action === 'scroll-month') {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollToMonth(el.getAttribute('data-month'));
       } else if (action === 'retry-image') {
         e.preventDefault();
         e.stopPropagation();
@@ -2150,6 +2268,7 @@
       m.addEventListener('click', function (e) {
         if (e.target !== m) return;
         if (id === 'confirm-modal') resolveConfirm(false); else m.hidden = true;
+        if (id === 'settings-modal') updateMobileNav();
       });
     });
 
@@ -2163,6 +2282,7 @@
         var mid = closeBtn.getAttribute('data-close-modal');
         var mel = document.getElementById(mid);
         if (mel) mel.hidden = true;
+        if (mid === 'settings-modal') updateMobileNav();
         return;
       }
 
@@ -2195,6 +2315,12 @@
         applyLang(isFa() ? 'en' : 'fa');
       } else if (action === 'toggle-sidebar') {
         if ($('#sidebar').classList.contains('open')) closeSidebar(); else openSidebar();
+      } else if (action === 'mobile-albums') {
+        if ($('#sidebar').classList.contains('open')) closeSidebar(); else openSidebar();
+      } else if (action === 'mobile-search') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        var mobileSearch = $('#search-input');
+        if (mobileSearch) setTimeout(function () { mobileSearch.focus(); }, 160);
       } else if (action === 'open-upload') {
         $('#file-input').click();
       } else if (action === 'lock') {
@@ -2233,7 +2359,7 @@
       if (e.key === 'Escape') {
         if (!$('#confirm-modal').hidden) resolveConfirm(false);
         else if (!$('#album-modal').hidden) $('#album-modal').hidden = true;
-        else if (!$('#settings-modal').hidden) $('#settings-modal').hidden = true;
+        else if (!$('#settings-modal').hidden) { $('#settings-modal').hidden = true; updateMobileNav(); }
         else closeSidebar();
       }
     });
