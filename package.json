@@ -15,9 +15,9 @@
     "check": "node --check src/worker.js && node --check public/app.js && node --check public/sw.js"
   },
   "devDependencies": {
-    "wrangler": "^3.99.0"
+    "wrangler": "^4.0.0"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   }
 }

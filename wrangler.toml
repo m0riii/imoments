@@ -14,12 +14,17 @@ not_found_handling = "none"
 # The album index. `POST /api/*` is handled by the Worker; everything else is served from ./public.
 # `run_worker_first` is not required: /api/* never matches a static asset, so it always reaches the Worker.
 
-# D1 database (free tier). Create it once with:
-#   npx wrangler d1 create mori-album-db
-# then paste the printed database_id below.
+# D1 database (free tier).
+# No `database_id` here on purpose, so nobody has to edit this file before deploying:
+# - Cloudflare's 1-click "Deploy to Cloudflare" button and Workers Builds (Git integration) provision
+#   and bind the D1 database automatically. With Wrangler 4 a name-only binding is looked up by
+#   `database_name` on deploy and created if it does not exist yet; a database already bound in the
+#   Dashboard is inherited as well.
+# - Manual Wrangler users: just run `npx wrangler deploy` (Wrangler 4 looks up or creates the
+#   database named `mori-album-db`). To pin a specific existing database instead, run
+#   `npx wrangler d1 create mori-album-db` and add the printed `database_id = "<id>"` line below.
 # The schema is created automatically on the first API call (ensureSchema in src/worker.js);
 # `migrations/0001_init.sql` is the same schema for people who prefer `wrangler d1 migrations apply`.
 [[d1_databases]]
 binding = "DB"
 database_name = "mori-album-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

@@ -58,6 +58,7 @@ Approved visual DNA (liquid glass):
 
 1. Click **[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)** and sign in with your Cloudflare account.
 2. Approve the new repository and click **Deploy** — Cloudflare creates the Worker `mori-album`, provisions the `mori-album-db` D1 database and deploys.
+   *Already connected the repo in Cloudflare Workers Builds?* Just hit **Retry build** — Wrangler 4 auto-provisions/links `mori-album-db` (or the D1 database bound in the Dashboard), no `database_id` needed.
 3. Open the Worker URL (e.g. `https://mori-album.<your-subdomain>.workers.dev`) and complete the 3-step setup wizard.
 
 ### Option B — From the terminal (Wrangler)
@@ -67,10 +68,10 @@ git clone https://github.com/m0riii/mori-album.git
 cd mori-album
 npm install
 
-# 1. Create the D1 database and copy the printed database_id into wrangler.toml
+# 1. (Optional) create the D1 database and add its database_id to wrangler.toml — or skip this and let step 2 auto-create/link it
 npx wrangler d1 create mori-album-db
 
-# 2. Deploy (schema is created automatically on the first API call)
+# 2. Deploy (Wrangler 4 provisions/links the D1 database by name; schema is created automatically on the first API call)
 npx wrangler deploy
 ```
 
@@ -164,7 +165,7 @@ Because the album must be able to *serve back* what you upload, **Mori Album cap
 
 ```bash
 npm install
-npx wrangler d1 create mori-album-db     # paste the id into wrangler.toml
+npx wrangler d1 create mori-album-db     # optional — add the id to wrangler.toml, or let Wrangler use the name
 npm run db:migrate:local                 # optional — the Worker auto-creates the schema
 npm run dev                              # http://localhost:8787
 ```
@@ -216,7 +217,7 @@ npm run deploy                # wrangler deploy
 ```bash
 git clone https://github.com/m0riii/mori-album.git && cd mori-album
 npm install
-npx wrangler d1 create mori-album-db   # شناسه چاپ‌شده را در wrangler.toml بگذار
+npx wrangler d1 create mori-album-db   # (اختیاری) شناسه چاپ‌شده را در wrangler.toml بگذار — یا مستقیم deploy کن تا خودکار ساخته/وصل شود
 npx wrangler deploy
 ```
 ۳. آدرس Worker را باز کن و ویزارد سه‌مرحله‌ای را کامل کن. جدول‌ها و ۵ آلبوم پیش‌فرض در اولین درخواست به‌صورت خودکار ساخته می‌شوند.
