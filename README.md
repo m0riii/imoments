@@ -1,5 +1,53 @@
 # 📸 iMoments (formerly Mori Album)
 
+<!-- iMoments-guide:start -->
+<p align="center">
+  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>✨ Open the interactive Setup Guide&nbsp; →&nbsp; animated · English · light &amp; dark</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://jacobism.loc.cc/imoments-guide/?lang=fa" dir="rtl"><b>راهنمای تعاملی و انیمیشنی فارسی</b></a>
+  <br>
+  <sub>Live at <code>jacobism.loc.cc/imoments-guide/</code> · a bundled offline copy also ships at <code>/guide/</code> on your deployed app (or GitHub Pages <code>/guide/</code>)</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-1"><img src="public/guide/images/step1.png" width="210" alt="Step 1 — Click Deploy"></a><br>
+      <sub><b>1 · Click Deploy</b><br>Free <b>Cloudflare</b> + free <b>GitHub</b> account (just once)</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-2"><img src="public/guide/images/step2.png" width="210" alt="Step 2 — Create a Telegram Bot"></a><br>
+      <sub><b>2 · Create a Telegram Bot</b><br>@BotFather → /newbot → Token</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-3"><img src="public/guide/images/step3.png" width="210" alt="Step 3 — Make a Private Channel"></a><br>
+      <sub><b>3 · Make a Private Channel</b><br>Add bot as Admin → send hi</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-4"><img src="public/guide/images/step4.png" width="210" alt="Step 4 — Set Password &amp; Enjoy!"></a><br>
+      <sub><b>4 · Set Password &amp; Enjoy!</b><br>Save your password &amp; go 🎉</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://jacobism.loc.cc/imoments-guide/?lang=fa"><b>🇮🇷 راهنمای تعاملی و انیمیشنی فارسی →</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>🇬🇧 Interactive Animated English Guide →</b></a>
+</p>
+
+<p align="center">
+  <sub><b>Step 1 needs a free Cloudflare account and a free GitHub account</b> — just once (after clicking Deploy, you won’t need to touch either one again).</sub><br>
+  <sub><b>مرحله ۱:</b> یک اکانت رایگان Cloudflare و یک اکانت رایگان GitHub لازمه (فقط همین یک بار — بعد از زدن Deploy دیگه هیچ کاری بهشون نداری!).</sub>
+</p>
+
+<p align="center">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
+  &nbsp;·&nbsp;
+  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>Open the animated guide →</b></a>
+</p>
+<!-- iMoments-guide:end -->
+
 **An unlimited, private cloud photo album PWA — powered by Cloudflare Workers + D1 + a private Telegram channel.**
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)
@@ -47,7 +95,11 @@ Approved visual DNA (liquid glass):
 - **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors. Photo cards keep a stable frame: frosted shimmer while loading, smooth fade-in on `load`, 2 automatic retries (thumbnail with cache-buster, then the original file) and a 4:5 retry tile if an image still fails — never a blank or collapsed card. Photo streams are served with `Cache-Control: private, max-age=604800, immutable` (and the Worker falls back to the original file when a Telegram thumbnail is unavailable), so reloads and scrolling don't re-hit the Bot API.
 - **Month labels & pinned months** — click the small tag button beside a month heading (`December 2026`) to name it inline (e.g. `Birthday`; `Enter` saves, `Esc` cancels, empty clears). The 📌 pin button floats a month to the very top of the gallery (newest pinned first) with a subtle *Pinned* pill. Saved in the D1 `settings` table (`month_labels`, `pinned_months`) — no schema migration.
 - **Fullscreen lightbox** — keyboard `←` `→` `Esc`, `F` to favorite, zoom, download original, edit album/tags/caption, delete (removes the message from Telegram too).
-- **Albums** — create, rename, recolor, delete; 5 friendly starter albums (Travel / Receipts & Docs / Work / Family / Screenshots).
+- **Albums** — create, rename, recolor, delete; 5 friendly starter albums (Travel / Receipts & Docs / Work / Family / Screenshots). Every album can be pinned to the front of the album decks.
+- **Album decks & 1-tap organize** — every album is its own fanned 3D deck (emoji, name, photo count, 📌 Pin, ✏️ Edit) beside the month decks, on desktop **and** phones. Create / rename / delete albums from any device, pick the album while uploading (or create one right there), and **move a photo between albums in one tap** — the card’s 📁 button opens an instant album picker, and the lightbox’s **Move to Album** picker saves the moment you choose. Deleting an album never deletes photos: they stay in All Photos and Telegram.
+- **Glowing Pinned Timeline on phones too** — the timeline rail, glowing node dots and fanned 3D decks now show on mobile as a compact, horizontally scrollable touch strip right above the Bento Magazine grid.
+- **Interactive Setup Guide** — a 4-step animated guide (FA/EN · light & dark, with the required free Cloudflare + GitHub accounts called out in Step 1) is bundled at `/guide/` and works offline with the app.
+- **Never a mixed old/new shell** — the service worker (`mori-album-shell-v6`) is network-first for HTML, CSS, JS and the manifest (cache only when offline) and cache-first for images/fonts, so an iPhone can never pair a new page with stale CSS/JS again.
 - **Settings** — *Test Connection*, change password (rotates the session secret), **Export Index (JSON)**, **Import Index (JSON)**, lock/sign-out.
 - **Security first** — the bot token never leaves the Worker; every image is streamed through `/api/photos/:id/file`, so the Telegram file URL (which embeds the token) is never exposed. Setup endpoints automatically lock after setup completes.
 
@@ -129,8 +181,9 @@ The Worker runs **`ensureSchema()` on the first API call** — tables + indexes 
 | `POST` | `/api/setup/channel/detect` | setup only | Scan `getUpdates` for a `-100…` channel post, verify admin rights |
 | `POST` | `/api/setup/channel` | setup only | Manual channel ID fallback |
 | `POST` | `/api/setup/password` | setup only | Hash password, create session secret, lock setup |
-| `GET/POST` | `/api/albums` | owner | List (with counts) / create albums |
-| `PATCH/DELETE` | `/api/albums/:id` | owner | Edit / delete an album (photos become unassigned) |
+| `GET/POST` | `/api/albums` | owner | List (with counts, up to 3 preview photos per album, and `pinnedAlbums`) / create albums |
+| `PATCH/DELETE` | `/api/albums/:id` | owner | Edit / delete an album (photos become unassigned — never deleted) |
+| `POST` | `/api/album-pin` | owner | `{ albumId, pinned: true\|false }` — pin/unpin an album deck to the front |
 | `GET` | `/api/photos` | owner | Filter: `album`, `favorites=1`, `q`, `sort=added`, `limit`, `offset` |
 | `POST` | `/api/photos/upload` | owner | `multipart/form-data` (`files`, `albumId`, `meta`) → `sendDocument` → D1 |
 | `GET` | `/api/photos/:id/file` | owner | Streams the photo (`?thumb=1` thumbnail, `?dl=1` attachment); token stays server-side |

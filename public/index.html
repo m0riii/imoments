@@ -57,6 +57,7 @@
     <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.8 12.2V5.6a1.8 1.8 0 0 1 1.8-1.8h6.6l8 8a1.8 1.8 0 0 1 0 2.6l-6.4 6.4a1.8 1.8 0 0 1-2.6 0l-7.4-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.3" cy="8.3" r="1.3" fill="currentColor"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9.2 3.8h5.6l-.7 5.1 3 3.2v1.6h-5.2V20l-1 1-1-1v-6.3H4.7v-1.6l3-3.2-.7-5.1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.8 4.5v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2a2.1 2.1 0 0 0-3-3L5.2 16 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M14.2 6.2l3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
 
@@ -185,7 +186,7 @@
   <header class="topbar">
     <button class="icon-btn glass-btn menu-btn" type="button" data-action="toggle-sidebar" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg></button>
     <div class="brand">
-      <img src="/icon-192.png" class="brand-lens-icon" alt="iMoments">
+      <img src="/icon-192.png" class="brand-lens-icon" width="36" height="36" alt="iMoments">
       <div class="brand-text">
         <div class="brand-title">iMoments</div>
         <div class="brand-sub" data-i18n="brandSub">Private Cloud · Telegram + Cloudflare D1</div>
@@ -240,7 +241,7 @@
           <div class="content-sub" id="content-sub"></div>
         </div>
         <div class="content-actions">
-          <button class="icon-btn glass-btn" type="button" id="edit-album-btn" data-i18n-title="editAlbumTitle" title="Edit album" hidden><svg class="ico"><use href="#i-gear"/></svg></button>
+          <button class="icon-btn glass-btn" type="button" id="edit-album-btn" data-i18n-title="editAlbumTitle" title="Edit album" hidden><svg class="ico"><use href="#i-pencil"/></svg></button>
           <div class="segmented glass-pill" role="group">
             <button class="seg-btn active" type="button" data-layout="masonry" data-i18n-title="viewMasonry" title="Masonry"><svg class="ico"><use href="#i-masonry"/></svg></button>
             <button class="seg-btn" type="button" data-layout="grid" data-i18n-title="viewGrid" title="Grid"><svg class="ico"><use href="#i-grid"/></svg></button>
@@ -319,8 +320,14 @@
     </div>
     <div class="lb-info-body">
       <div class="lb-meta" id="lb-meta"></div>
-      <label class="mini-label" for="lb-album" data-i18n="albumLabel">Album</label>
-      <select id="lb-album" class="select"></select>
+      <div class="lb-move" id="lb-move">
+        <label class="mini-label lb-move-label" for="lb-album"><svg class="ico"><use href="#i-folder"/></svg><span data-i18n="moveToAlbum">Move to Album</span></label>
+        <div class="lb-move-row">
+          <select id="lb-album" class="select album-move-select"></select>
+          <span class="lb-move-status" id="lb-move-status" hidden aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
+        </div>
+        <div class="lb-move-hint" data-i18n="moveInstantHint">Saves instantly when you pick an album</div>
+      </div>
       <label class="mini-label" for="lb-tags" data-i18n="tagsLabel">Tags</label>
       <input id="lb-tags" class="input" type="text" autocomplete="off" data-i18n-placeholder="tagsPlaceholder" placeholder="nature, trip, 2026">
       <label class="mini-label" for="lb-caption" data-i18n="captionLabel">Caption</label>
@@ -386,6 +393,28 @@
   </div>
 </div>
 
+<!-- ============================== UPLOAD MODAL ============================== -->
+<div class="modal-backdrop" id="upload-modal" hidden>
+  <div class="modal modal-sm glass" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+    <div class="modal-head">
+      <h2 id="upload-modal-title" data-i18n="uploadTitle">Upload photos</h2>
+      <button class="icon-btn glass-btn" type="button" data-close-modal="upload-modal" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="m-hint" data-i18n="uploadModalHint">Pick the destination album, then choose your files.</p>
+      <label class="mini-label" for="upload-album" data-i18n="uploadAlbumLabel">Add to album</label>
+      <div class="inline-form upload-album-row">
+        <select id="upload-album" class="select"></select>
+        <button class="btn btn-ghost" type="button" id="upload-new-album"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="newAlbum">New album</span></button>
+      </div>
+      <div class="row-wrap modal-actions">
+        <button class="btn btn-ghost" type="button" data-close-modal="upload-modal"><span data-i18n="cancel">Cancel</span></button>
+        <button class="btn btn-primary" type="button" id="upload-choose"><svg class="ico"><use href="#i-upload"/></svg><span data-i18n="uploadChoose">Choose files</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ============================== ALBUM MODAL ============================== -->
 <div class="modal-backdrop" id="album-modal" hidden>
   <div class="modal modal-sm glass" role="dialog" aria-modal="true">
@@ -434,6 +463,15 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- ============================== QUICK MOVE POPOVER ============================== -->
+<div class="move-popover glass" id="move-popover" role="dialog" aria-modal="false" aria-labelledby="move-popover-title" hidden>
+  <div class="move-popover-head">
+    <span class="move-popover-title" id="move-popover-title"><svg class="ico"><use href="#i-folder"/></svg><span data-i18n="moveToAlbum">Move to Album</span></span>
+    <button class="mini-btn" type="button" id="move-popover-close" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="move-popover-list" id="move-popover-list"></div>
 </div>
 
 <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
