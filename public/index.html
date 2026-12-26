@@ -91,7 +91,7 @@
 
 <!-- ============================== SETUP WIZARD ============================== -->
 <section id="screen-wizard" class="screen screen-center screen-scroll" hidden>
-  <div class="utility-bar">
+  <div class="utility-bar wizard-utility">
     <button class="icon-btn glass-btn" type="button" data-action="toggle-lang" data-i18n-title="langToggle" title="فا"><svg class="ico"><use href="#i-globe"/></svg><span class="lang-code" data-lang-code>فا</span></button>
     <button class="icon-btn glass-btn theme-toggle" type="button" data-action="toggle-theme" data-i18n-title="themeToggle" title="Theme"><svg class="ico ico-sun"><use href="#i-sun"/></svg><svg class="ico ico-moon"><use href="#i-moon"/></svg></button>
   </div>
@@ -270,13 +270,14 @@
         <div class="lb-title" id="lb-title"></div>
         <div class="lb-counter" id="lb-counter"></div>
       </div>
-      <div class="lb-actions">
-        <button class="icon-btn lb-btn" type="button" id="lb-fav" data-i18n-title="favorite" title="Favorite"><svg class="ico"><use href="#i-heart"/></svg></button>
-        <button class="icon-btn lb-btn" type="button" id="lb-zoom" data-i18n-title="zoom" title="Zoom"><svg class="ico"><use href="#i-zoom"/></svg></button>
-        <a class="icon-btn lb-btn" id="lb-download" href="#" data-i18n-title="download" title="Download original"><svg class="ico"><use href="#i-download"/></svg></a>
-        <button class="icon-btn lb-btn" type="button" id="lb-info-btn" data-i18n-title="editInfo" title="Details"><svg class="ico"><use href="#i-info"/></svg></button>
-        <button class="icon-btn lb-btn" type="button" id="lb-close" data-i18n-title="close" title="Close"><svg class="ico"><use href="#i-close"/></svg></button>
+      <div class="lb-actions" id="lb-actions" role="toolbar">
+        <button class="icon-btn lb-btn" type="button" id="lb-fav" data-i18n-title="favorite" title="Favorite" aria-label="Favorite"><svg class="ico"><use href="#i-heart"/></svg></button>
+        <button class="icon-btn lb-btn" type="button" id="lb-zoom" data-i18n-title="zoom" title="Zoom" aria-label="Zoom"><svg class="ico"><use href="#i-zoom"/></svg></button>
+        <a class="icon-btn lb-btn" id="lb-download" href="#" data-i18n-title="download" title="Download original" aria-label="Download original"><svg class="ico"><use href="#i-download"/></svg></a>
+        <button class="icon-btn lb-btn" type="button" id="lb-info-btn" data-i18n-title="editInfo" title="Details" aria-label="Details"><svg class="ico"><use href="#i-info"/></svg></button>
+        <button class="icon-btn lb-btn lb-del-mobile" type="button" id="lb-del" data-i18n-title="delete" title="Delete photo" aria-label="Delete photo"><svg class="ico"><use href="#i-trash"/></svg></button>
       </div>
+      <button class="icon-btn lb-btn lb-close" type="button" id="lb-close" data-i18n-title="close" title="Close" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
     </div>
     <div class="lb-stage" id="lb-stage">
       <img id="lb-img" alt="" draggable="false">

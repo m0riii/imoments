@@ -1,5 +1,5 @@
 /* Mori Album — service worker (app-shell cache only; private API is always network) */
-var CACHE_NAME = 'mori-album-shell-v1';
+var CACHE_NAME = 'mori-album-shell-v2';
 var SHELL = [
   '/',
   '/index.html',
