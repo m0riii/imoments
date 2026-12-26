@@ -377,6 +377,59 @@ async function handleSetMonthPin(request, env) {
 }
 
 // ---------------------------------------------------------------------------
+// Album pins (stored in settings as pinned_albums -> JSON array of album ids)
+// ---------------------------------------------------------------------------
+
+const ALBUM_PINNED_LIMIT = 60;
+
+function parsePinnedAlbums(raw) {
+  if (!raw) return [];
+  let arr;
+  try {
+    arr = JSON.parse(raw);
+  } catch (e) {
+    return [];
+  }
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (let i = 0; i < arr.length; i++) {
+    const n = toInt(arr[i], -1);
+    if (n < 0 || out.indexOf(n) !== -1) continue;
+    out.push(n);
+    if (out.length >= ALBUM_PINNED_LIMIT) break;
+  }
+  return out;
+}
+
+async function getPinnedAlbums(db) {
+  return parsePinnedAlbums(await getSetting(db, 'pinned_albums'));
+}
+
+async function savePinnedAlbums(db, list) {
+  if (list.length) await setSetting(db, 'pinned_albums', JSON.stringify(list.slice(0, ALBUM_PINNED_LIMIT)));
+  else await delSetting(db, 'pinned_albums');
+}
+
+async function handleSetAlbumPin(request, env) {
+  const db = env.DB;
+  const body = await readJsonBody(request);
+  const albumId = toInt(body.albumId, -1);
+  if (albumId < 0) throw new HttpError(400, 'Choose an album to pin.');
+  const album = await db.prepare('SELECT id FROM albums WHERE id = ?').bind(albumId).first();
+  if (!album) throw new HttpError(404, 'Album not found');
+  const pinned = body.pinned === true || body.pinned === 1 || body.pinned === '1' || body.pinned === 'true';
+  let list = await getPinnedAlbums(db);
+  if (pinned) {
+    list = list.filter(function (x) { return x !== albumId; });
+    list.unshift(albumId);
+  } else {
+    list = list.filter(function (x) { return x !== albumId; });
+  }
+  await savePinnedAlbums(db, list);
+  return json({ ok: true, albumId: albumId, pinned: pinned, pinnedAlbums: list });
+}
+
+// ---------------------------------------------------------------------------
 // Session (HMAC-signed cookie, secret lives in D1 settings)
 // ---------------------------------------------------------------------------
 
@@ -812,7 +865,31 @@ async function handleListAlbums(request, env) {
   const rows = await db.prepare(
     'SELECT a.*, (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS count FROM albums a ORDER BY a.id ASC'
   ).all();
-  return json({ albums: (rows.results || []).map(mapAlbum) });
+  const albums = (rows.results || []).map(mapAlbum);
+  // Up to 3 preview photos per album (newest first) for the fanned album decks.
+  const previews = {};
+  try {
+    const pv = await db.prepare(
+      'SELECT r.id, r.filename, r.mime_type, r.album_id FROM (' +
+        'SELECT p.id, p.filename, p.mime_type, p.album_id, ' +
+        'ROW_NUMBER() OVER (PARTITION BY p.album_id ORDER BY COALESCE(p.taken_date, substr(p.created_at, 1, 10)) DESC, p.id DESC) AS rn ' +
+        'FROM photos p WHERE p.album_id IS NOT NULL' +
+      ') r WHERE r.rn <= 3 ORDER BY r.album_id ASC, r.rn ASC'
+    ).all();
+    const list = pv.results || [];
+    for (let i = 0; i < list.length; i++) {
+      const pr = list[i];
+      const key = String(pr.album_id);
+      if (!previews[key]) previews[key] = [];
+      previews[key].push({ id: pr.id, filename: pr.filename, mimeType: pr.mime_type || '' });
+    }
+  } catch (e) {
+    // Preview photos are a progressive enhancement — album lists still work without them.
+  }
+  for (let i = 0; i < albums.length; i++) {
+    albums[i].previews = previews[String(albums[i].id)] || [];
+  }
+  return json({ albums: albums, pinnedAlbums: await getPinnedAlbums(db) });
 }
 
 async function readJsonBody(request) {
@@ -873,6 +950,10 @@ async function handleDeleteAlbum(request, env, id) {
     db.prepare('UPDATE photos SET album_id = NULL WHERE album_id = ?').bind(id),
     db.prepare('DELETE FROM albums WHERE id = ?').bind(id)
   ]);
+  const pinned = await getPinnedAlbums(db);
+  if (pinned.indexOf(id) !== -1) {
+    await savePinnedAlbums(db, pinned.filter(function (x) { return x !== id; }));
+  }
   return json({ ok: true });
 }
 
@@ -1418,6 +1499,7 @@ async function routeApi(request, env) {
   if (path === '/api/month-meta' && method === 'GET') return handleGetMonthMeta(request, env);
   if (path === '/api/month-label' && method === 'POST') return handleSetMonthLabel(request, env);
   if (path === '/api/month-pin' && method === 'POST') return handleSetMonthPin(request, env);
+  if (path === '/api/album-pin' && method === 'POST') return handleSetAlbumPin(request, env);
   if (path === '/api/settings/test' && method === 'POST') return handleTestConnection(request, env);
   if (path === '/api/settings/password' && method === 'POST') return handleChangePassword(request, env);
 
