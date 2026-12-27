@@ -628,7 +628,7 @@ function mapPhoto(row) {
     albumId: row.album_id == null ? null : row.album_id,
     tags: parseTags(row.tags_json),
     isFavorite: !!row.is_favorite,
-    caption: row.caption || '',
+    caption: row.caption && row.caption.indexOf('__group__:') === 0 ? '' : (row.caption || ''),
     takenDate: row.taken_date || null,
     createdAt: row.created_at
   };
@@ -860,7 +860,7 @@ async function handleSetupPassword(request, env) {
   await setSetting(db, 'password_hash', hash);
   await setSetting(db, 'session_secret', randomHex(32));
   await setSetting(db, 'setup_complete', '1');
-  await setSetting(db, failKey, '0');
+  await ensureWebhook(request, db);
   await delSetting(db, 'login_locked_until');
   const cookie = await buildSessionCookie(db, isHttps(request));
   return json({ ok: true }, { headers: { 'Set-Cookie': cookie } });
@@ -1431,6 +1431,7 @@ async function handleImportMonthMeta(db, body) {
 
 async function handleTestConnection(request, env) {
   const db = env.DB;
+  await ensureWebhook(request, db);
   const token = await requireBotToken(db);
   const channelId = await getSetting(db, 'channel_id');
   let me;
@@ -1481,6 +1482,123 @@ async function handleChangePassword(request, env) {
   return json({ ok: true }, { headers: { 'Set-Cookie': cookie } });
 }
 
+
+// ---------------------------------------------------------------------------
+// Telegram channel sync: photos posted directly in the private channel
+// (single or album group) enter the gallery; the group caption names the album.
+// ---------------------------------------------------------------------------
+
+async function ensureWebhook(request, db) {
+  try {
+    const token = await getSetting(db, 'bot_token');
+    if (!token) return;
+    let secret = await getSetting(db, 'webhook_secret');
+    if (!secret) {
+      secret = randomHex(24);
+      await setSetting(db, 'webhook_secret', secret);
+    }
+    const origin = new URL(request.url).origin;
+    await tg(token, 'setWebhook', {
+      url: origin + '/api/telegram/webhook',
+      secret_token: secret,
+      allowed_updates: ['channel_post', 'edited_channel_post'],
+      drop_pending_updates: false
+    });
+  } catch (e) {
+    // Non-fatal: site upload still works; Test Connection retries this.
+  }
+}
+
+async function findOrCreateAlbumByName(db, name) {
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!clean) return null;
+  const existing = await db.prepare(
+    'SELECT id FROM albums WHERE lower(name) = lower(?) OR lower(name_fa) = lower(?) LIMIT 1'
+  ).bind(clean, clean).first();
+  if (existing) return existing.id;
+  const ins = await db.prepare(
+    'INSERT INTO albums (name, name_fa, icon, color, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).bind(clean, clean, '📁', '#0ea5e9', nowIso()).run();
+  return ins.meta && ins.meta.last_row_id ? ins.meta.last_row_id : null;
+}
+
+async function handleTelegramWebhook(request, env) {
+  const db = env.DB;
+  await ensureSchema(db);
+  const secret = await getSetting(db, 'webhook_secret');
+  const given = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
+  if (!secret || !timingSafeEqualStr(secret, given)) {
+    return json({ error: 'Forbidden' }, { status: 403 });
+  }
+  let update = null;
+  try { update = await request.json(); } catch (e) { update = null; }
+  const post = update && (update.channel_post || update.edited_channel_post);
+  if (!post || !post.chat) return json({ ok: true });
+  const channelId = await getSetting(db, 'channel_id');
+  if (!channelId || String(post.chat.id) !== String(channelId)) return json({ ok: true });
+
+  // Extract file info from photo (largest size) or image document.
+  let fileId = null, thumbId = null, filename = null, mime = '', size = 0, width = null, height = null;
+  if (Array.isArray(post.photo) && post.photo.length) {
+    const best = post.photo[post.photo.length - 1];
+    fileId = best.file_id;
+    thumbId = post.photo[0].file_id;
+    filename = 'telegram-' + post.message_id + '.jpg';
+    mime = 'image/jpeg';
+    size = best.file_size || 0;
+    width = best.width || null;
+    height = best.height || null;
+  } else if (post.document && /^image\//i.test(post.document.mime_type || '')) {
+    fileId = post.document.file_id;
+    thumbId = post.document.thumbnail ? post.document.thumbnail.file_id : null;
+    filename = safeFilename(post.document.file_name || ('telegram-' + post.message_id));
+    mime = post.document.mime_type || '';
+    size = post.document.file_size || 0;
+  }
+  if (!fileId) return json({ ok: true });
+  if (size > MAX_UPLOAD_BYTES) return json({ ok: true });
+
+  const caption = String(post.caption || '').replace(/\s+/g, ' ').trim();
+  const albumName = caption ? caption.replace(/^#+/, '').trim().slice(0, 60) : '';
+  const groupId = post.media_group_id ? String(post.media_group_id) : null;
+
+  // Already indexed? (site uploads land here too) — just apply album/caption.
+  const existing = await db.prepare('SELECT id, album_id FROM photos WHERE tg_message_id = ?').bind(post.message_id).first();
+  if (existing) {
+    if (albumName) {
+      const albumId = await findOrCreateAlbumByName(db, albumName);
+      if (albumId) {
+        await db.prepare('UPDATE photos SET album_id = ?, caption = ? WHERE id = ?')
+          .bind(albumId, caption.slice(0, 1000), existing.id).run();
+        if (groupId) {
+          await db.prepare(
+            'UPDATE photos SET album_id = ? WHERE tg_message_id IN (SELECT tg_message_id FROM photos WHERE caption = ?)'
+          ).bind(albumId, '__group__:' + groupId).run();
+        }
+      }
+    }
+    return json({ ok: true });
+  }
+
+  let albumId = null;
+  if (albumName) {
+    albumId = await findOrCreateAlbumByName(db, albumName);
+  } else if (groupId) {
+    // Caption may arrive on another message of the same album group.
+    const sibling = await db.prepare(
+      "SELECT album_id FROM photos WHERE caption = ? AND album_id IS NOT NULL LIMIT 1"
+    ).bind('__group__:' + groupId).first();
+    if (sibling) albumId = sibling.album_id;
+  }
+  const takenDate = post.date ? new Date(post.date * 1000).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const storedCaption = caption ? caption.slice(0, 1000) : (groupId ? '__group__:' + groupId : null);
+  await db.prepare(
+    'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at) ' +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?, ?)"
+  ).bind(fileId, thumbId, post.message_id, filename, mime, size, width, height, albumId, storedCaption, takenDate, nowIso()).run();
+  return json({ ok: true });
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -1495,6 +1613,7 @@ async function routeApi(request, env) {
   if (path === '/api/status' && method === 'GET') return handleStatus(request, env);
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(request, env);
   if (path === '/api/auth/logout' && method === 'POST') return handleLogout(request);
+  if (path === '/api/telegram/webhook' && method === 'POST') return handleTelegramWebhook(request, env);
 
   // --- setup wizard (auto-locks once setup_complete = '1') ---
   if (path === '/api/setup/bot' && method === 'POST') return handleSetupBot(request, env);
