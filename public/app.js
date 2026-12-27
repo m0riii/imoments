@@ -147,6 +147,22 @@
       uploadAlbumLabel: 'Add to album',
       uploadNoAlbum: 'No album / All Photos',
       uploadChoose: 'Choose files',
+      promptTitle: '{n} photos selected — put them in an album?',
+      promptTitleOne: '1 photo selected — put it in an album?',
+      promptHint: 'Name a new album and the whole batch lands in it — or pick an existing album.',
+      createAlbum: '+ Create Album',
+      existingAlbum: 'Existing album',
+      promptNewBadge: 'New',
+      promptAlbumPlaceholder: 'Album name (e.g. Trip to Kish)',
+      promptAllPhotos: 'All Photos (No album)',
+      promptUploadNew: 'Upload to this album',
+      promptUploadExisting: 'Upload to album',
+      promptUploadAll: 'Upload to All Photos',
+      creatingAlbum: 'Creating album…',
+      albumCreated: 'Album “{album}” created.',
+      uploadBatchDoneAlbum: '{n} uploaded to “{album}”.',
+      webhookActive: 'Webhook active',
+      webhookError: 'Webhook error: {msg}',
       moveToAlbum: 'Move to Album',
       moveInstantHint: 'Saves instantly when you pick an album',
       movedToAlbum: 'Moved to {album}',
@@ -325,6 +341,22 @@
       uploadAlbumLabel: 'افزودن به آلبوم',
       uploadNoAlbum: 'بدون آلبوم / همه عکس‌ها',
       uploadChoose: 'انتخاب فایل‌ها',
+      promptTitle: '{n} عکس انتخاب شد — تو یه آلبوم جدید بذاریم؟',
+      promptTitleOne: '۱ عکس انتخاب شد — تو یه آلبوم جدید بذاریم؟',
+      promptHint: 'اسم آلبوم جدید رو بنویس تا کل این دسته بره توش — یا یه آلبوم موجود انتخاب کن.',
+      createAlbum: '+ ساخت آلبوم جدید',
+      existingAlbum: 'آلبوم موجود',
+      promptNewBadge: 'جدید',
+      promptAlbumPlaceholder: 'اسم آلبوم (مثلاً سفر کیش)',
+      promptAllPhotos: 'همه عکس‌ها (بدون آلبوم)',
+      promptUploadNew: 'بارگذاری در این آلبوم',
+      promptUploadExisting: 'بارگذاری در آلبوم',
+      promptUploadAll: 'بارگذاری در همه عکس‌ها',
+      creatingAlbum: 'در حال ساخت آلبوم…',
+      albumCreated: 'آلبوم «{album}» ساخته شد.',
+      uploadBatchDoneAlbum: '{n} عکس در «{album}» بارگذاری شد.',
+      webhookActive: 'وبهوک فعال است',
+      webhookError: 'خطای وبهوک: {msg}',
       moveToAlbum: 'انتقال به آلبوم',
       moveInstantHint: 'همین‌که آلبوم را انتخاب کنی فوری ذخیره می‌شود',
       movedToAlbum: 'به «{album}» منتقل شد',
@@ -405,6 +437,10 @@
     afterAlbumSave: null,
     pendingUploadAlbumSet: false,
     pendingUploadAlbumId: null,
+    pendingBatchFiles: [],
+    promptMode: 'new',
+    promptIcon: '📁',
+    promptBusy: false,
     movePhotoId: null,
     lightboxList: [],
     lightboxIndex: -1,
@@ -597,6 +633,7 @@
     $$('[data-i18n-placeholder]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))); });
     $$('[data-i18n-title]').forEach(function (el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
     $$('[data-lang-code]').forEach(function (el) { el.textContent = state.lang === 'fa' ? 'EN' : 'فا'; });
+    refreshUploadPromptText();
     renderAll();
   }
 
@@ -1973,7 +2010,11 @@
       }
       $('#set-bot').textContent = '@' + res.botUsername;
       if (res.channelTitle) $('#set-channel').textContent = res.channelTitle + (res.channelId ? ' · ' + res.channelId : '');
-      showResult(out, t('testOk') + ' — @' + res.botUsername + (res.channelTitle ? ' · ' + res.channelTitle : ''), true);
+      var line = t('testOk') + ' — @' + res.botUsername + (res.channelTitle ? ' · ' + res.channelTitle : '');
+      var wh = res.webhook;
+      if (wh && wh.ok) showResult(out, line + ' · ✓ ' + t('webhookActive'), true);
+      else if (wh && !wh.ok) showResult(out, line + ' · ' + t('webhookError', { msg: wh.error || '' }), false);
+      else showResult(out, line, true);
     } catch (err) {
       showResult(out, err.message, false);
     } finally {
@@ -2186,6 +2227,157 @@
     sel.value = def != null ? String(def) : '';
     state.pendingUploadAlbumSet = false;
     $('#upload-modal').hidden = false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Album prompt — shown every time photos are picked for upload.
+  // Pick photos → "+ Create Album" (name + emoji right there) or an existing
+  // album / All Photos → the whole selected batch goes into that album.
+  // -------------------------------------------------------------------------
+  function defaultPromptAlbumId() {
+    if (state.pendingUploadAlbumSet) return state.pendingUploadAlbumId;
+    if (!state.query && state.view === 'album' && state.albumId != null) return state.albumId;
+    return null;
+  }
+
+  function renderPromptEmojiRow() {
+    var row = $('#prompt-emoji-row');
+    if (!row) return;
+    row.innerHTML = EMOJIS.map(function (e) {
+      var active = e === state.promptIcon;
+      return '<button type="button" class="emoji-btn' + (active ? ' active' : '') + '" data-prompt-emoji="' + e + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + e + '</button>';
+    }).join('');
+  }
+
+  function setPromptIcon(icon) {
+    state.promptIcon = icon || '📁';
+    var prev = $('#prompt-icon-preview');
+    if (prev) prev.textContent = state.promptIcon;
+    $$('#prompt-emoji-row [data-prompt-emoji]').forEach(function (b) {
+      var active = b.getAttribute('data-prompt-emoji') === state.promptIcon;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function renderPromptExistingSelect(selectedId) {
+    var sel = $('#prompt-existing-album');
+    if (!sel) return;
+    fillAlbumSelect(sel, selectedId, true, t('promptAllPhotos'));
+  }
+
+  function updatePromptButton() {
+    var btn = $('#prompt-upload');
+    if (!btn) return;
+    var label = t('promptUploadNew');
+    if (state.promptMode === 'existing') {
+      var sel = $('#prompt-existing-album');
+      label = (sel && sel.value) ? t('promptUploadExisting') : t('promptUploadAll');
+    }
+    btnLabel(btn, label);
+  }
+
+  function refreshUploadPromptText() {
+    var modal = $('#upload-prompt');
+    if (!modal || modal.hidden) return;
+    var n = (state.pendingBatchFiles || []).length;
+    var titleEl = $('#upload-prompt-title');
+    if (titleEl) titleEl.textContent = n === 1 ? t('promptTitleOne') : t('promptTitle', { n: fmtNum(n) });
+    var sel = $('#prompt-existing-album');
+    if (sel) fillAlbumSelect(sel, sel.value, true, t('promptAllPhotos'));
+    updatePromptButton();
+  }
+
+  function setPromptMode(mode) {
+    state.promptMode = mode === 'existing' ? 'existing' : 'new';
+    var newCard = $('#prompt-new-card');
+    var exCard = $('#prompt-existing-card');
+    if (newCard) { newCard.classList.toggle('is-active', state.promptMode === 'new'); newCard.setAttribute('aria-checked', state.promptMode === 'new' ? 'true' : 'false'); }
+    if (exCard) { exCard.classList.toggle('is-active', state.promptMode === 'existing'); exCard.setAttribute('aria-checked', state.promptMode === 'existing' ? 'true' : 'false'); }
+    updatePromptButton();
+    if (state.promptMode === 'new') {
+      var inp = $('#prompt-album-name');
+      if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 60);
+    }
+  }
+
+  function openUploadPrompt(files, preselectAlbumId) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    state.pendingBatchFiles = list;
+    state.promptIcon = '📁';
+    state.promptBusy = false;
+    var inp = $('#prompt-album-name');
+    if (inp) inp.value = '';
+    hideError('#prompt-error');
+    var pre = preselectAlbumId === undefined ? defaultPromptAlbumId() : preselectAlbumId;
+    renderPromptEmojiRow();
+    renderPromptExistingSelect(pre);
+    setPromptIcon(state.promptIcon);
+    state.promptMode = 'new';
+    $('#upload-modal').hidden = true;
+    $('#upload-prompt').hidden = false;
+    refreshUploadPromptText();
+    setPromptMode('new');
+  }
+
+  function closeUploadPrompt(keepFiles) {
+    var modal = $('#upload-prompt');
+    if (modal) modal.hidden = true;
+    state.promptBusy = false;
+    if (!keepFiles) {
+      state.pendingBatchFiles = [];
+      state.promptMode = 'new';
+    }
+  }
+
+  async function confirmPromptUpload() {
+    if (state.promptBusy) return;
+    var batch = (state.pendingBatchFiles || []).slice();
+    if (!batch.length) { closeUploadPrompt(); return; }
+    var errEl = $('#prompt-error');
+    hideError(errEl);
+    var btn = $('#prompt-upload');
+    var albumId = null;
+    var albumLabel = '';
+    if (state.promptMode === 'new') {
+      var name = $('#prompt-album-name').value.replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!name) {
+        setError(errEl, t('albumNameRequired'));
+        $('#prompt-album-name').focus();
+        return;
+      }
+      state.promptBusy = true;
+      setBusy(btn, true);
+      btnLabel(btn, t('creatingAlbum'));
+      try {
+        var isPersianName = /[\u0600-\u06FF]/.test(name);
+        var body = { name: name, nameFa: isPersianName ? name : '', icon: state.promptIcon || '📁', color: '#0ea5e9' };
+        var res = await api('/api/albums', { method: 'POST', body: body });
+        var album = res && res.album ? res.album : null;
+        albumId = album ? album.id : null;
+        if (albumId == null) throw new Error(t('uploadFailed'));
+        albumLabel = albumName(album) || name;
+        await loadAlbums();
+        toast(t('albumCreated', { album: albumLabel }), 'ok');
+      } catch (err) {
+        state.promptBusy = false;
+        setBusy(btn, false);
+        updatePromptButton();
+        setError(errEl, err.message || String(err));
+        return;
+      }
+      state.promptBusy = false;
+      setBusy(btn, false);
+    } else {
+      var sel = $('#prompt-existing-album');
+      var v = sel ? sel.value : '';
+      albumId = v ? Number(v) : null;
+      var a = albumId != null ? findAlbumById(albumId) : null;
+      albumLabel = a ? albumName(a) : '';
+    }
+    closeUploadPrompt(true);
+    queueFiles(batch, albumId, albumLabel);
   }
 
   function imageDims(file) {
@@ -2548,7 +2740,7 @@
           resortPhotos();
         }
         renderGallery();
-        loadAlbums().catch(function () { /* ignore */ });
+        try { await loadAlbums(); } catch (e2) { /* counts refresh is best-effort */ }
         renderTray();
         scheduleTrayCleanup();
         return true;
@@ -2565,7 +2757,7 @@
     return false;
   }
 
-  function queueFiles(fileList, albumIdArg) {
+  function queueFiles(fileList, albumIdArg, albumLabel) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
     var albumId;
@@ -2580,7 +2772,7 @@
           done++;
           if (ok) okCount++; else errCount++;
           if (done === files.length) {
-            if (okCount) toast(t('uploadBatchDone', { n: fmtNum(okCount) }), 'ok');
+            if (okCount) toast(albumLabel ? t('uploadBatchDoneAlbum', { n: fmtNum(okCount), album: albumLabel }) : t('uploadBatchDone', { n: fmtNum(okCount) }), 'ok');
             if (errCount) toast(errCount === 1 ? t('uploadBatchErrorsOne') : t('uploadBatchErrors', { n: fmtNum(errCount) }), 'err');
           }
         });
@@ -2718,12 +2910,13 @@
       if (a) openAlbumModal(a);
     });
 
-    // Upload input
+    // Upload input — picking photos always opens the album prompt first
     $('#file-input').addEventListener('change', function () {
-      var arg = state.pendingUploadAlbumSet ? state.pendingUploadAlbumId : undefined;
-      state.pendingUploadAlbumSet = false;
-      queueFiles(this.files, arg);
+      var files = Array.prototype.slice.call(this.files || []);
       this.value = '';
+      var pre = state.pendingUploadAlbumSet ? state.pendingUploadAlbumId : undefined;
+      state.pendingUploadAlbumSet = false;
+      if (files.length) openUploadPrompt(files, pre);
     });
 
     // Drag & drop
@@ -2749,7 +2942,9 @@
       e.preventDefault();
       dragDepth = 0;
       showDrop(false);
-      queueFiles(e.dataTransfer.files);
+      state.pendingUploadAlbumSet = false;
+      var dropped = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      if (dropped.length) openUploadPrompt(dropped, defaultPromptAlbumId());
     });
 
     // Sidebar backdrop
@@ -2914,6 +3109,36 @@
       openAlbumModal(null);
     });
 
+    // Album prompt after selecting photos
+    var promptOptions = $('#upload-prompt .prompt-options');
+    if (promptOptions) {
+      promptOptions.addEventListener('click', function (e) {
+        var card = e.target.closest ? e.target.closest('[data-prompt-mode]') : null;
+        if (!card) return;
+        var mode = card.getAttribute('data-prompt-mode');
+        if (mode !== state.promptMode) setPromptMode(mode);
+      });
+      promptOptions.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON') return;
+        var card = e.target.closest ? e.target.closest('[data-prompt-mode]') : null;
+        if (!card) return;
+        e.preventDefault();
+        setPromptMode(card.getAttribute('data-prompt-mode'));
+      });
+    }
+    $('#prompt-emoji-row').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-prompt-emoji]') : null;
+      if (b) setPromptIcon(b.getAttribute('data-prompt-emoji'));
+    });
+    $('#prompt-existing-album').addEventListener('change', updatePromptButton);
+    $('#prompt-album-name').addEventListener('input', function () { hideError('#prompt-error'); });
+    $('#prompt-album-name').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); confirmPromptUpload(); }
+    });
+    $('#prompt-upload').addEventListener('click', confirmPromptUpload);
+
     // Move popover
     $('#move-popover-close').addEventListener('click', closeMovePopover);
     window.addEventListener('resize', function () { if (!$('#move-popover').hidden) closeMovePopover(); });
@@ -2944,12 +3169,13 @@
     $('#confirm-cancel').addEventListener('click', function () { resolveConfirm(false); });
 
     // Modal backdrops close on click outside the card
-    ['settings-modal', 'album-modal', 'confirm-modal', 'upload-modal'].forEach(function (id) {
+    ['settings-modal', 'album-modal', 'confirm-modal', 'upload-modal', 'upload-prompt'].forEach(function (id) {
       var m = document.getElementById(id);
       m.addEventListener('click', function (e) {
         if (e.target !== m) return;
         if (id === 'confirm-modal') resolveConfirm(false);
         else if (id === 'album-modal') closeAlbumModal();
+        else if (id === 'upload-prompt') closeUploadPrompt();
         else m.hidden = true;
         if (id === 'settings-modal') updateMobileNav();
       });
@@ -2965,6 +3191,8 @@
         var mid = closeBtn.getAttribute('data-close-modal');
         if (mid === 'album-modal') {
           closeAlbumModal();
+        } else if (mid === 'upload-prompt') {
+          closeUploadPrompt();
         } else {
           var mel = document.getElementById(mid);
           if (mel) mel.hidden = true;
@@ -3063,6 +3291,7 @@
       if (e.key === 'Escape') {
         if (!$('#confirm-modal').hidden) resolveConfirm(false);
         else if (!$('#album-modal').hidden) closeAlbumModal();
+        else if (!$('#upload-prompt').hidden) closeUploadPrompt();
         else if (!$('#upload-modal').hidden) $('#upload-modal').hidden = true;
         else if (!$('#settings-modal').hidden) { $('#settings-modal').hidden = true; updateMobileNav(); }
         else if (!$('#move-popover').hidden) closeMovePopover();
