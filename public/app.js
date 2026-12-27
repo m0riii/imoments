@@ -1697,8 +1697,41 @@
     var image = isImage(p);
     img.style.display = image ? '' : 'none';
     if (image) {
-      img.src = '/api/photos/' + p.id + '/file';
-      img.alt = p.filename;
+      var lbToken = (state._lbToken = (state._lbToken || 0) + 1);
+      var isHeicLike = HEIC_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(p.filename || ''));
+      var isTiffLike = TIFF_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.tiff?$/i.test(String(p.filename || ''));
+      state._lbPreviewCache = state._lbPreviewCache || {};
+      img.onerror = null;
+      img.onload = function () { img.style.opacity = ''; };
+      if (state._lbPreviewCache[p.id]) {
+        img.src = state._lbPreviewCache[p.id];
+        img.alt = p.filename;
+      } else {
+        img.onerror = function () {
+          if (state._lbToken !== lbToken) return;
+          if (!isHeicLike && !isTiffLike) return;
+          img.onerror = null;
+          img.style.opacity = '0.35';
+          var rawUrl = '/api/photos/' + p.id + '/file';
+          fetch(rawUrl, { credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+            .then(function (blob) { return isHeicLike ? decodeHeicWithLibrary(blob) : decodeTiffWithLibrary(blob); })
+            .then(function (res) {
+              if (!res || !res.blob) throw new Error('Decode failed');
+              var objUrl = URL.createObjectURL(res.blob);
+              state._lbPreviewCache[p.id] = objUrl;
+              if (state._lbToken === lbToken) {
+                img.src = objUrl;
+                img.style.opacity = '';
+              }
+            })
+            .catch(function () {
+              if (state._lbToken === lbToken) img.style.opacity = '';
+            });
+        };
+        img.src = '/api/photos/' + p.id + '/file';
+        img.alt = p.filename;
+      }
     }
     var docPanel = $('#lb-doc');
     if (!docPanel) {
