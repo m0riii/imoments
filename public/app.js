@@ -1166,7 +1166,7 @@
     var image = isImage(p);
     var media;
     if (image) {
-      media = '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
+      media = '<img src="/api/photos/' + p.id + '/file?thumb=2" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
@@ -1223,7 +1223,7 @@
     if (isImage(p)) {
       // alt is intentionally empty: if the thumbnail fails, CSS swaps in the frosted photo-icon fallback
       // instead of raw browser alt text across the glass card.
-      return '<img src="/api/photos/' + p.id + '/file?thumb=1" alt="" loading="eager" decoding="async" aria-hidden="true">' +
+      return '<img src="/api/photos/' + p.id + '/file?thumb=2" alt="" loading="eager" decoding="async" aria-hidden="true">' +
         '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>';
     }
     return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
@@ -1571,7 +1571,7 @@
     media.classList.add('is-loading');
     var fb = media.querySelector('.card-media-fallback');
     if (fb) fb.remove();
-    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?thumb=1&r=' + Date.now();
+    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?thumb=2&r=' + Date.now();
   }
 
   function findPhoto(id) {
@@ -3014,7 +3014,7 @@
         // 1st retry: the thumbnail again with a cache-buster; 2nd retry: the original file
         // (in case the Telegram thumbnail is missing or several thumbs raced at once).
         var url = attempt === 1
-          ? '/api/photos/' + id + '/file?thumb=1&r=' + attempt
+          ? '/api/photos/' + id + '/file?thumb=2&r=' + attempt
           : '/api/photos/' + id + '/file?r=' + attempt;
         var delay = attempt === 1 ? 450 : 950;
         if (media) media.classList.add('is-loading');

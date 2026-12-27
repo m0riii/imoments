@@ -1205,7 +1205,8 @@ async function handleUploadPhoto(request, env) {
 async function handlePhotoFile(request, env, id) {
   const db = env.DB;
   const url = new URL(request.url);
-  const wantThumb = url.searchParams.get('thumb') === '1';
+  const thumbParam = url.searchParams.get('thumb');
+  const wantThumb = thumbParam === '1' || thumbParam === '2';
   const wantDownload = url.searchParams.get('dl') === '1';
   const row = await db.prepare('SELECT * FROM photos WHERE id = ?').bind(id).first();
   if (!row) throw new HttpError(404, 'Photo not found');
