@@ -115,14 +115,14 @@ function sanitizeTags(input) {
   if (typeof list === 'string') list = list.split(',');
   if (!Array.isArray(list)) return [];
   const out = [];
-  const seen = {};
+  const seen = new Set();
   for (let i = 0; i < list.length; i++) {
     let t = String(list[i] == null ? '' : list[i]).trim().replace(/^#+/, '').trim();
     if (!t) continue;
     if (t.length > 32) t = t.slice(0, 32);
     const k = t.toLowerCase();
-    if (seen[k]) continue;
-    seen[k] = true;
+    if (seen.has(k)) continue;
+    seen.add(k);
     out.push(t);
     if (out.length >= 20) break;
   }
@@ -140,14 +140,14 @@ function safeFilename(name) {
   return n;
 }
 
+const SAFE_INLINE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'];
 function guessMime(filePath, fallback) {
-  if (fallback && /^image\//i.test(fallback)) return fallback;
+  if (fallback && SAFE_INLINE_MIME.indexOf(String(fallback).toLowerCase()) !== -1) return fallback;
   const p = String(filePath || '').toLowerCase().split('?')[0];
   if (p.endsWith('.jpg') || p.endsWith('.jpeg')) return 'image/jpeg';
   if (p.endsWith('.png')) return 'image/png';
   if (p.endsWith('.webp')) return 'image/webp';
   if (p.endsWith('.gif')) return 'image/gif';
-  if (p.endsWith('.svg')) return 'image/svg+xml';
   if (p.endsWith('.mp4')) return 'video/mp4';
   if (p.endsWith('.pdf')) return 'application/pdf';
   return fallback || 'application/octet-stream';
@@ -365,6 +365,7 @@ async function handleSetMonthPin(request, env) {
   } else {
     list = list.filter(function (m) { return m !== month; });
   }
+  list = list.slice(0, MONTH_PINNED_LIMIT);
   if (list.length) await setSetting(db, 'pinned_months', JSON.stringify(list));
   else await delSetting(db, 'pinned_months');
   return json({
@@ -425,6 +426,7 @@ async function handleSetAlbumPin(request, env) {
   } else {
     list = list.filter(function (x) { return x !== albumId; });
   }
+  list = list.slice(0, ALBUM_PINNED_LIMIT);
   await savePinnedAlbums(db, list);
   return json({ ok: true, albumId: albumId, pinned: pinned, pinnedAlbums: list });
 }
@@ -440,7 +442,7 @@ function getCookie(request, name) {
     const part = parts[i].trim();
     const eq = part.indexOf('=');
     if (eq > 0 && part.slice(0, eq) === name) {
-      return decodeURIComponent(part.slice(eq + 1));
+      try { return decodeURIComponent(part.slice(eq + 1)); } catch (e) { return null; }
     }
   }
   return null;
@@ -549,6 +551,9 @@ async function verifyChannelAccess(token, channelId) {
     member = await tg(token, 'getChatMember', { chat_id: channelId, user_id: me.id }, true);
   } catch (e) {
     member = null;
+  }
+  if (chat.type !== 'channel' || chat.username) {
+    throw new TgError('This channel is public. iMoments needs a private channel (no public username) so your photos stay private.', 403);
   }
   const isOwner = member && member.status === 'creator';
   const isAdmin = member && member.status === 'administrator' && member.can_post_messages !== false;
@@ -691,7 +696,10 @@ async function handleLogin(request, env) {
   const complete = (await getSetting(db, 'setup_complete')) === '1';
   if (!complete) throw new HttpError(400, 'Setup is not complete yet.');
 
-  const lockedUntil = toInt(await getSetting(db, 'login_locked_until'), 0);
+  const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const lockKey = 'login_locked_until:' + clientIp;
+  const failKey = 'login_fail_count:' + clientIp;
+  const lockedUntil = toInt(await getSetting(db, lockKey), 0);
   if (lockedUntil > Date.now()) {
     const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
     return json({ error: 'Too many wrong attempts. Try again in ' + wait + ' seconds.', retryAfter: wait }, { status: 429 });
@@ -703,6 +711,7 @@ async function handleLogin(request, env) {
   } catch (e) {
     throw new HttpError(400, 'Invalid JSON body');
   }
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid JSON body');
   const password = typeof body.password === 'string' ? body.password : '';
   if (!password) throw new HttpError(400, 'Enter your password.');
 
@@ -712,18 +721,18 @@ async function handleLogin(request, env) {
 
   const computed = await pbkdf2Hash(password, hexToBytes(saltHex), PBKDF2_ITERATIONS);
   if (!timingSafeEqualStr(computed, hashHex)) {
-    const fails = toInt(await getSetting(db, 'login_fail_count'), 0) + 1;
+    const fails = toInt(await getSetting(db, failKey), 0) + 1;
     if (fails >= LOGIN_MAX_FAILS) {
-      await setSetting(db, 'login_locked_until', String(Date.now() + LOGIN_LOCK_SECONDS * 1000));
-      await setSetting(db, 'login_fail_count', '0');
+      await setSetting(db, lockKey, String(Date.now() + LOGIN_LOCK_SECONDS * 1000));
+      await setSetting(db, failKey, '0');
       return json({ error: 'Too many wrong attempts. Locked for ' + Math.ceil(LOGIN_LOCK_SECONDS / 60) + ' minutes.', retryAfter: LOGIN_LOCK_SECONDS }, { status: 429 });
     }
-    await setSetting(db, 'login_fail_count', String(fails));
+    await setSetting(db, failKey, String(fails));
     const left = LOGIN_MAX_FAILS - fails;
     return json({ error: 'Wrong password. ' + left + ' attempt' + (left === 1 ? '' : 's') + ' left.' }, { status: 401 });
   }
-  await setSetting(db, 'login_fail_count', '0');
-  await delSetting(db, 'login_locked_until');
+  await setSetting(db, failKey, '0');
+  await delSetting(db, lockKey);
   const cookie = await buildSessionCookie(db, isHttps(request));
   return json({ ok: true }, { headers: { 'Set-Cookie': cookie } });
 }
@@ -750,6 +759,7 @@ async function handleSetupBot(request, env) {
   } catch (e) {
     throw new HttpError(400, 'Invalid JSON body');
   }
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid JSON body');
   const token = String(body.token || '').trim();
   if (token.length < 20 || token.indexOf(':') < 1) {
     throw new HttpError(400, 'That does not look like a Telegram bot token. It looks like 123456789:AAH...');
@@ -765,6 +775,10 @@ async function handleSetupBot(request, env) {
   const previousToken = await getSetting(db, 'bot_token');
   const newBotId = token.split(':')[0];
   if (previousToken && previousToken.split(':')[0] !== newBotId) {
+    const photoCount = await db.prepare('SELECT COUNT(*) AS c FROM photos').first();
+    if (photoCount && photoCount.c > 0) {
+      throw new HttpError(400, 'You already have photos stored with the current bot. A different bot cannot read them, so switching bots is blocked to protect your album.');
+    }
     // A different bot cannot post to a channel the old bot was added to.
     await delSetting(db, 'channel_id');
     await delSetting(db, 'channel_title');
@@ -836,6 +850,7 @@ async function handleSetupPassword(request, env) {
   } catch (e) {
     throw new HttpError(400, 'Invalid JSON body');
   }
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid JSON body');
   const password = typeof body.password === 'string' ? body.password : '';
   if (password.length < 8) throw new HttpError(400, 'Choose a password with at least 8 characters.');
 
@@ -845,7 +860,7 @@ async function handleSetupPassword(request, env) {
   await setSetting(db, 'password_hash', hash);
   await setSetting(db, 'session_secret', randomHex(32));
   await setSetting(db, 'setup_complete', '1');
-  await setSetting(db, 'login_fail_count', '0');
+  await setSetting(db, failKey, '0');
   await delSetting(db, 'login_locked_until');
   const cookie = await buildSessionCookie(db, isHttps(request));
   return json({ ok: true }, { headers: { 'Set-Cookie': cookie } });
@@ -1012,6 +1027,8 @@ async function handleUploadPhoto(request, env) {
   if (contentType.indexOf('multipart/form-data') === -1) {
     throw new HttpError(400, 'Upload must be multipart/form-data.');
   }
+  const declaredLength = toInt(request.headers.get('Content-Length'), 0);
+  if (declaredLength > 220 * 1024 * 1024) throw new HttpError(413, 'Upload is too large. Send fewer photos at a time.');
   let form;
   try {
     form = await request.formData();
@@ -1025,6 +1042,7 @@ async function handleUploadPhoto(request, env) {
   const single = form.getAll('file');
   for (let i = 0; i < single.length; i++) if (typeof single[i] !== 'string') files.push(single[i]);
   if (!files.length) throw new HttpError(400, 'No files were received.');
+  if (files.length > 50) throw new HttpError(400, 'Too many files at once. Upload up to 50 photos at a time.');
 
   let metaList = [];
   try {
@@ -1047,7 +1065,7 @@ async function handleUploadPhoto(request, env) {
     }
   }
 
-  const captionInput = form.get('caption') ? String(form.get('caption')).trim() : '';
+  const captionInput = form.get('caption') ? String(form.get('caption')).trim().slice(0, 1000) : '';
   const uploaded = [];
   const errors = [];
 
@@ -1071,7 +1089,7 @@ async function handleUploadPhoto(request, env) {
     let height = toInt(meta.height, 0);
     if (width <= 0 || width > 100000) width = null;
     if (height <= 0 || height > 100000) height = null;
-    let takenDate = typeof meta.takenDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(meta.takenDate) ? meta.takenDate.slice(0, 10) : null;
+    let takenDate = typeof meta.takenDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.takenDate) && !isNaN(Date.parse(meta.takenDate)) ? meta.takenDate : null;
     if (!takenDate) takenDate = new Date().toISOString().slice(0, 10);
 
     const caption = (captionInput || originalName).slice(0, MAX_CAPTION_LEN);
@@ -1166,11 +1184,12 @@ async function handlePhotoFile(request, env, id) {
     headers.set('Content-Type', cand.thumb ? 'image/jpeg' : guessMime(fileInfo.file_path, row.mime_type));
     // A photo id's bytes never change, so thumbnails/originals are cacheable for a week: scrolling or
     // reloading the album then never re-hits the Telegram Bot API for photos already seen.
-    headers.set('Cache-Control', 'private, max-age=604800, immutable');
+    headers.set('Cache-Control', 'private, max-age=3600, must-revalidate');
     headers.set('X-Content-Type-Options', 'nosniff');
     const len = upstream.headers.get('Content-Length');
     if (len) headers.set('Content-Length', len);
-    if (wantDownload) {
+    const inlineMime = headers.get('Content-Type');
+    if (wantDownload || SAFE_INLINE_MIME.indexOf(inlineMime) === -1) {
       const asciiName = String(row.filename).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
       const encoded = encodeURIComponent(row.filename).replace(/['()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); });
       headers.set('Content-Disposition', 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encoded);
@@ -1216,7 +1235,7 @@ async function handleUpdatePhoto(request, env, id) {
   if (Object.prototype.hasOwnProperty.call(body, 'takenDate')) {
     const d = body.takenDate == null ? '' : String(body.takenDate);
     sets.push('taken_date = ?');
-    params.push(/^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null);
+    params.push(/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) ? d : null);
   }
   if (Object.prototype.hasOwnProperty.call(body, 'filename')) {
     const fn = safeFilename(body.filename);
@@ -1243,8 +1262,11 @@ async function handleDeletePhoto(request, env, id) {
         await tg(token, 'deleteMessage', { chat_id: channelId, message_id: row.tg_message_id });
         telegramDeleted = true;
       } catch (err) {
-        // Still delete the index row even if Telegram refuses (e.g. message already gone).
-        telegramDeleted = false;
+        const desc = String((err && err.message) || '').toLowerCase();
+        if (desc.indexOf('not found') === -1 && desc.indexOf('message to delete not found') === -1) {
+          throw new HttpError(502, 'Telegram refused to delete this photo from the channel (messages older than 48 hours cannot be deleted by bots). The photo was kept in your album.');
+        }
+        telegramDeleted = true;
       }
     }
   }
@@ -1286,7 +1308,8 @@ async function handleExport(request, env) {
     albums: albums,
     photos: photos,
     monthLabels: await getMonthLabels(db),
-    pinnedMonths: await getPinnedMonths(db)
+    pinnedMonths: await getPinnedMonths(db),
+    pinnedAlbums: await getPinnedAlbums(db)
   });
 }
 
@@ -1379,6 +1402,10 @@ async function handleImport(request, env) {
     photosImported++;
   }
   await handleImportMonthMeta(db, body);
+  if (Array.isArray(body.pinnedAlbums)) {
+    const valid = parsePinnedAlbums(JSON.stringify(body.pinnedAlbums)).filter(function (id) { return albumIds[id]; });
+    if (valid.length) await savePinnedAlbums(db, valid);
+  }
   return json({ ok: true, albumsImported: albumsImported, photosImported: photosImported, skipped: skipped });
 }
 
