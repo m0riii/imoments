@@ -1214,7 +1214,10 @@ async function handlePhotoFile(request, env, id) {
   // Try the Telegram thumbnail first (when asked), then fall back to the original document so a
   // missing/expired thumbnail file id never leaves the photo card blank.
   const candidates = [];
-  if (wantThumb && row.tg_thumb_file_id) candidates.push({ fileId: row.tg_thumb_file_id, thumb: true });
+  const isSmallEnoughForSharpPreview = row.size_bytes && row.size_bytes <= 1572864;
+  if (wantThumb && row.tg_thumb_file_id && !isSmallEnoughForSharpPreview) {
+    candidates.push({ fileId: row.tg_thumb_file_id, thumb: true });
+  }
   candidates.push({ fileId: row.tg_file_id, thumb: false });
 
   let lastError = null;
@@ -1637,7 +1640,14 @@ async function handleTelegramWebhook(request, env) {
   if (Array.isArray(post.photo) && post.photo.length) {
     const best = post.photo[post.photo.length - 1];
     fileId = best.file_id;
-    thumbId = post.photo[0].file_id;
+    // Pick a crisp ~800px preview instead of post.photo[0] (tiny 90px micro-thumbnail).
+    const sortedThumbs = post.photo.slice().sort(function (a, b) {
+      return Math.max(a.width || 0, a.height || 0) - Math.max(b.width || 0, b.height || 0);
+    });
+    const preferredThumb = sortedThumbs.find(function (p) {
+      return Math.max(p.width || 0, p.height || 0) >= 600;
+    }) || sortedThumbs[sortedThumbs.length - 1];
+    thumbId = preferredThumb ? preferredThumb.file_id : post.photo[0].file_id;
     filename = 'telegram-' + post.message_id + '.jpg';
     mime = 'image/jpeg';
     size = best.file_size || 0;
