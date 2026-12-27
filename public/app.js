@@ -150,7 +150,7 @@
       promptTitle: '{n} photos selected — put them in an album?',
       promptTitleOne: '1 photo selected — put it in an album?',
       promptHint: 'Name a new album and the whole batch lands in it — or pick an existing album.',
-      createAlbum: '+ Create Album',
+      createAlbum: 'Create Album',
       existingAlbum: 'Existing album',
       promptNewBadge: 'New',
       promptAlbumPlaceholder: 'Album name (e.g. Trip to Kish)',
@@ -344,7 +344,7 @@
       promptTitle: '{n} عکس انتخاب شد — تو یه آلبوم جدید بذاریم؟',
       promptTitleOne: '۱ عکس انتخاب شد — تو یه آلبوم جدید بذاریم؟',
       promptHint: 'اسم آلبوم جدید رو بنویس تا کل این دسته بره توش — یا یه آلبوم موجود انتخاب کن.',
-      createAlbum: '+ ساخت آلبوم جدید',
+      createAlbum: 'ساخت آلبوم جدید',
       existingAlbum: 'آلبوم موجود',
       promptNewBadge: 'جدید',
       promptAlbumPlaceholder: 'اسم آلبوم (مثلاً سفر کیش)',
@@ -619,7 +619,7 @@
     document.documentElement.setAttribute('data-theme', state.theme);
     try { localStorage.setItem(THEME_KEY, state.theme); } catch (e) { /* ignore */ }
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#030c09' : '#e3f2fb');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#071614' : '#e8f4fb');
   }
 
   function applyLang(lang) {
@@ -917,6 +917,42 @@
     return state.pinnedAlbums.indexOf(Number(id));
   }
 
+  // Newest created albums first (created_at DESC, id DESC as a tie-breaker).
+  function albumCreatedTs(a) {
+    var t = a && a.createdAt ? Date.parse(a.createdAt) : NaN;
+    return isNaN(t) ? 0 : t;
+  }
+  function compareAlbumsNewestFirst(a, b) {
+    var ta = albumCreatedTs(a), tb = albumCreatedTs(b);
+    if (ta !== tb) return tb - ta;
+    return (b.id || 0) - (a.id || 0);
+  }
+  // Sidebar: real albums (with photos) at the top, newest first; empty 0-photo starter albums below.
+  function orderedAlbumsForSidebar() {
+    return state.albums.slice().sort(function (a, b) {
+      var ea = (a.count || 0) === 0 ? 1 : 0, eb = (b.count || 0) === 0 ? 1 : 0;
+      if (ea !== eb) return ea - eb;
+      return compareAlbumsNewestFirst(a, b);
+    });
+  }
+  // ALBUM DECKS: hide empty 0-photo albums (unless pinned or currently open); pinned float above unpinned,
+  // and every other album is ordered newest-created first.
+  function albumsForDeck() {
+    return state.albums.filter(function (a) {
+      if ((a.count || 0) > 0) return true;
+      if (isAlbumPinned(a.id)) return true;
+      return !state.query && state.view === 'album' && state.albumId === a.id;
+    }).sort(function (a, b) {
+      var pa = albumPinIndex(a.id), pb = albumPinIndex(b.id);
+      if (pa !== pb) {
+        if (pa === -1) return 1;
+        if (pb === -1) return -1;
+        return pa - pb;
+      }
+      return compareAlbumsNewestFirst(a, b);
+    });
+  }
+
   function currentAlbum() {
     if (state.albumId == null) return null;
     return state.albums.filter(function (a) { return a.id === state.albumId; })[0] || null;
@@ -934,7 +970,7 @@
       return;
     }
     var activeView = state.query ? null : state.view;
-    wrap.innerHTML = state.albums.map(function (a) {
+    wrap.innerHTML = orderedAlbumsForSidebar().map(function (a) {
       var active = activeView === 'album' && state.albumId === a.id;
       return '<div class="album-row' + (active ? ' active' : '') + '">' +
         '<button class="nav-item' + (active ? ' active' : '') + '" type="button" data-album-id="' + a.id + '">' +
@@ -1125,7 +1161,7 @@
     return parts.join(' · ');
   }
 
-  function photoCardHtml(p) {
+  function photoCardHtml(p, extraClass) {
     var chip = cardChip(p);
     var image = isImage(p);
     var media;
@@ -1134,7 +1170,7 @@
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
-    return '<article class="card" data-id="' + p.id + '">' +
+    return '<article class="card' + (extraClass ? ' ' + extraClass : '') + '" data-id="' + p.id + '">' +
       '<div class="card-media' + (image ? ' is-loading' : '') + '" data-action="open-photo">' + media +
         '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
           '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
@@ -1242,15 +1278,7 @@
   }
 
   function albumDeckTabHtml() {
-    var ordered = state.albums.slice().sort(function (a, b) {
-      var pa = albumPinIndex(a.id), pb = albumPinIndex(b.id);
-      if (pa !== pb) {
-        if (pa === -1) return 1;
-        if (pb === -1) return -1;
-        return pa - pb;
-      }
-      return (a.id || 0) - (b.id || 0);
-    });
+    var ordered = albumsForDeck();
     var cards = ordered.map(albumDeckHtml).join('');
     cards += '<div class="deck-item deck-new-item">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
@@ -1307,7 +1335,7 @@
     var hint = isAlbums ? t('albumsDeckHint') : t('timelineHint');
     var tabsHtml = '<div class="deck-tabs" role="tablist" aria-label="' + esc(t('deckTabsLabel')) + '">' +
       '<button class="deck-tab' + (!isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (!isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="months">' + esc(t('deckTabMonths')) + '</button>' +
-      '<button class="deck-tab' + (isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="albums">' + esc(t('deckTabAlbums')) + '<span class="deck-tab-count">' + esc(fmtNum(state.albums.length)) + '</span></button>' +
+      '<button class="deck-tab' + (isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="albums">' + esc(t('deckTabAlbums')) + '<span class="deck-tab-count">' + esc(fmtNum(albumsForDeck().length)) + '</span></button>' +
     '</div>';
     return '<section class="timeline-deck' + (isAlbums ? ' is-albums-tab' : '') + '" aria-label="' + esc(kicker) + '">' +
       '<div class="timeline-head">' +
@@ -1471,12 +1499,20 @@
     var monthly = v !== 'recent' && v !== 'date' && v !== 'search';
     var out = monthly ? timelineDeckHtml(groups) : '';
     groups.forEach(function (g) {
-      var rem = g.photos.length % 4;
-      var cls = 'month-section' + (g.isDay ? '' : (isMonthPinned(g.key) ? ' pinned' : '')) + (g.key && !g.isDay ? ' count-' + g.photos.length + (rem ? ' rem-' + rem : '') : '');
+      var n = g.photos.length;
+      var rem = n % 4;
+      var cls = 'month-section' + (g.isDay ? '' : (isMonthPinned(g.key) ? ' pinned' : '')) + (g.key && !g.isDay ? ' count-' + n + (rem ? ' rem-' + rem : '') : '');
       var attrs = g.key ? ' id="month-' + esc(g.key) + '" data-month-section="' + esc(g.key) + '"' : '';
       out += '<section class="' + cls + '"' + attrs + '>';
       out += monthHeadHtml(g);
-      out += '<div class="masonry">' + g.photos.map(photoCardHtml).join('') + '</div></section>';
+      // Editorial rhythm on phones: a wide 4:3 hero leads the month (3+ photos), and an odd tail
+      // after the hero gets a wide closer too - every other card stays a balanced 4:5 tile.
+      var featured = {};
+      if (n >= 3) featured[0] = true;
+      if (n >= 4 && n % 2 === 0) featured[n - 1] = true;
+      out += '<div class="masonry">' + g.photos.map(function (p, idx) {
+        return photoCardHtml(p, featured[idx] ? 'is-featured' : '');
+      }).join('') + '</div></section>';
     });
     gallery.innerHTML = out;
     markLoadedMedia(gallery);
