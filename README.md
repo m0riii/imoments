@@ -1,140 +1,95 @@
-# 📸 iMoments (formerly Mori Album)
+# 📸 iMoments
 
-<!-- iMoments-guide:start -->
-<p align="center">
-  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>✨ Open the interactive Setup Guide&nbsp; →&nbsp; animated · English · light &amp; dark</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://jacobism.loc.cc/imoments-guide/?lang=fa" dir="rtl"><b>راهنمای تعاملی و انیمیشنی فارسی</b></a>
-  <br>
-  <sub>Live at <code>jacobism.loc.cc/imoments-guide/</code> · a bundled offline copy also ships at <code>/guide/</code> on your deployed app (or GitHub Pages <code>/guide/</code>)</sub>
-</p>
+**Your own private, unlimited photo album — free, no server.**
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-1"><img src="public/guide/images/step1.png" width="210" alt="Step 1 — Click Deploy"></a><br>
-      <sub><b>1 · Click Deploy</b><br>Free <b>Cloudflare</b> + free <b>GitHub</b> account (just once)</sub>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-2"><img src="public/guide/images/step2.png" width="210" alt="Step 2 — Create a Telegram Bot"></a><br>
-      <sub><b>2 · Create a Telegram Bot</b><br>@BotFather → /newbot → Token</sub>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-3"><img src="public/guide/images/step3.png" width="210" alt="Step 3 — Make a Private Channel"></a><br>
-      <sub><b>3 · Make a Private Channel</b><br>Add bot as Admin → send hi</sub>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://jacobism.loc.cc/imoments-guide/?lang=en#step-4"><img src="public/guide/images/step4.png" width="210" alt="Step 4 — Set Password &amp; Enjoy!"></a><br>
-      <sub><b>4 · Set Password &amp; Enjoy!</b><br>Save your password &amp; go 🎉</sub>
-    </td>
-  </tr>
-</table>
+Photos are stored in your own private Telegram channel, and the beautiful gallery runs on free Cloudflare.
 
-<p align="center">
-  <a href="https://jacobism.loc.cc/imoments-guide/?lang=fa"><b>🇮🇷 راهنمای تعاملی و انیمیشنی فارسی →</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>🇬🇧 Interactive Animated English Guide →</b></a>
-</p>
+[🇬🇧 Interactive setup guide](https://jacobism.loc.cc/imoments-guide/?lang=en) · [🇮🇷 راهنمای نصب تصویری](https://jacobism.loc.cc/imoments-guide/?lang=fa)
 
-<p align="center">
-  <sub><b>Step 1 needs a free Cloudflare account and a free GitHub account</b> — just once (after clicking Deploy, you won’t need to touch either one again).</sub><br>
-  <sub><b>مرحله ۱:</b> یک اکانت رایگان Cloudflare و یک اکانت رایگان GitHub لازمه (فقط همین یک بار — بعد از زدن Deploy دیگه هیچ کاری بهشون نداری!).</sub>
-</p>
-
-<p align="center">
-  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
-  &nbsp;·&nbsp;
-  <a href="https://jacobism.loc.cc/imoments-guide/?lang=en"><b>Open the animated guide →</b></a>
-</p>
-<!-- iMoments-guide:end -->
-
-**An unlimited, private cloud photo album PWA — powered by Cloudflare Workers + D1 + a private Telegram channel.**
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)
-![License](https://img.shields.io/badge/license-MIT-0ea5e9)
-![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-34d399)
-![PWA](https://img.shields.io/badge/PWA-installable-0284c7)
-
-> Persian guide below · راهنمای فارسی پایین‌تر است ↓
-
----
-
-## ✨ What is iMoments?
-
-**iMoments** (formerly Mori Album) is your own Google Photos–style private gallery, running **100% on Cloudflare's free tier**, with a liquid-glass interface for both light and dark themes:
-
-- **Cloudflare Worker** — serves the app and the API (no server to manage)
-- **Cloudflare D1** — stores album metadata, tags, captions, favorites (the index)
-- **Your private Telegram channel** — stores the actual photos/files via a bot you own (unlimited, free)
-- **Zero paid services, zero third-party analytics, no tracking.** Your photos never touch anyone else's cloud.
-
-| Light · Icy Sky-Blue | Dark · Obsidian-Emerald |
+| Light | Dark |
 | --- | --- |
 | ![Light theme](screenshots/app-light.png) | ![Dark theme](screenshots/app-dark.png) |
 
-| 3-step Setup Wizard | Fullscreen Lightbox |
+| Setup | Fullscreen |
 | --- | --- |
 | ![Setup wizard](screenshots/setup-wizard.png) | ![Lightbox](screenshots/lightbox.png) |
 
-Approved visual DNA (liquid glass):
+## Install in 4 steps (about 5 minutes)
 
-| Light · Icy Sky-Blue | Dark · Obsidian-Emerald |
+1. **Click the blue Deploy button** and sign in with free Cloudflare and GitHub accounts.
+2. **Create a Telegram bot:** message [@BotFather](https://t.me/BotFather), send `/newbot`, keep the token.
+3. **Create a private channel:** make a private Telegram channel, add your bot as Admin, send a "hi" message.
+4. **Set a password and you're done!** Open the site address Cloudflare gave you, enter the token, channel, and password.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/imoments)
+
+> ⚠️ Finish step 4 right after Deploy; until you set a password, the setup page is open.
+
+## Features
+
+- 🖼️ Liquid-glass gallery, light & dark, Persian & English
+- 📱 Installs on your phone like an app (PWA)
+- 📁 Albums, favorites, search, tags, captions
+- 📤 Drag & drop upload, original quality preserved
+- 🍎 iPhone photos (HEIC) converted automatically
+- 🔒 Password lock; the bot token never reaches the browser
+
+## Good to know
+
+- Each file max **20 MB** (Telegram limit); plenty for photos and screenshots.
+- Photos live on Telegram's servers, but in your private channel, visible only with your password.
+- Cloudflare is free; personal use costs nothing.
+
+---
+
+<div dir="rtl">
+
+## 🇮🇷 فارسی
+
+**آلبوم عکس خصوصی و نامحدود خودت — رایگان، بدون سرور.**
+
+عکس‌ها توی کانال خصوصی تلگرام خودت ذخیره می‌شن و گالری قشنگش با Cloudflare رایگان بالا میاد.
+
+[🇮🇷 راهنمای نصب تصویری](https://jacobism.loc.cc/imoments-guide/?lang=fa) · [🇬🇧 English guide](https://jacobism.loc.cc/imoments-guide/?lang=en)
+
+| روشن | تیره |
 | --- | --- |
-| ![Light mockup](screenshots/light-blue.png) | ![Dark mockup](screenshots/dark-emerald.png) |
+| ![Light theme](screenshots/app-light.png) | ![Dark theme](screenshots/app-dark.png) |
 
----
+| راه‌اندازی | نمایش تمام‌صفحه |
+| --- | --- |
+| ![Setup wizard](screenshots/setup-wizard.png) | ![Lightbox](screenshots/lightbox.png) |
 
-## 🎯 Features
+## نصب در ۴ قدم (حدود ۵ دقیقه)
 
-- **Liquid-glass PWA** — two themes (auto `prefers-color-scheme` + ☀️/🌙 toggle saved in `localStorage`), frosted glass cards, **Vazirmatn** for crisp Persian (RTL) and **Inter** for English (LTR), instant **FA / EN** toggle, installable to home screen, offline app shell.
-- **Effortless 3-step setup wizard** (≈ 2 minutes, inside the app):
-  1. **Connect your Telegram bot** — paste the token from [@BotFather](https://t.me/BotFather), hit *Verify* → live badge `✅ @your_bot connected!`
-  2. **Auto-detect your private channel** — add the bot as Admin, send any message, tap *Auto-Detect Channel* (or paste the `-100…` ID manually)
-  3. **Set your unlock password** — PBKDF2-SHA256 (100,000 iterations + random salt), signed `HttpOnly` session cookie
-- **Upload** — click *Upload* or drag & drop. Photos are sent to your private channel as Telegram **documents** (original bytes, full resolution). Sequential upload queue with progress bars and clean per-file errors. **iPhone photos just work:** HEIC/HEIF and TIFF/TIF files are automatically converted to high-quality JPEG (up to 4096 px, quality 0.90) in the browser before upload — natively on Safari (iPhone/Mac), and via two tiny on-demand decoders (`heic-to` / `UTIF` + `pako` from jsDelivr) on browsers that can't decode those formats. If a damaged file can't be converted, the original bytes are uploaded anyway with a gentle warning, so no photo is ever lost.
-- **Fast gallery** — masonry or grid layout, grouped by month or day, instant search by filename / caption / tag, favorites, recent, albums with icons and colors. Photo cards keep a stable frame: frosted shimmer while loading, smooth fade-in on `load`, 2 automatic retries (thumbnail with cache-buster, then the original file) and a 4:5 retry tile if an image still fails — never a blank or collapsed card. Photo streams are served with `Cache-Control: private, max-age=604800, immutable` (and the Worker falls back to the original file when a Telegram thumbnail is unavailable), so reloads and scrolling don't re-hit the Bot API.
-- **Month labels & pinned months** — click the small tag button beside a month heading (`December 2026`) to name it inline (e.g. `Birthday`; `Enter` saves, `Esc` cancels, empty clears). The 📌 pin button floats a month to the very top of the gallery (newest pinned first) with a subtle *Pinned* pill. Saved in the D1 `settings` table (`month_labels`, `pinned_months`) — no schema migration.
-- **Fullscreen lightbox** — keyboard `←` `→` `Esc`, `F` to favorite, zoom, download original, edit album/tags/caption, delete (removes the message from Telegram too).
-- **Albums** — create, rename, recolor, delete; 5 friendly starter albums (Travel / Receipts & Docs / Work / Family / Screenshots). Every album can be pinned to the front of the album decks.
-- **Album decks & 1-tap organize** — every album is its own fanned 3D deck (emoji, name, photo count, 📌 Pin, ✏️ Edit) beside the month decks, on desktop **and** phones. Create / rename / delete albums from any device, pick the album while uploading (or create one right there), and **move a photo between albums in one tap** — the card’s 📁 button opens an instant album picker, and the lightbox’s **Move to Album** picker saves the moment you choose. Deleting an album never deletes photos: they stay in All Photos and Telegram.
-- **Glowing Pinned Timeline on phones too** — the timeline rail, glowing node dots and fanned 3D decks now show on mobile as a compact, horizontally scrollable touch strip right above the Bento Magazine grid.
-- **Interactive Setup Guide** — a 4-step animated guide (FA/EN · light & dark, with the required free Cloudflare + GitHub accounts called out in Step 1) is bundled at `/guide/` and works offline with the app.
-- **Never a mixed old/new shell** — the service worker (`mori-album-shell-v6`) is network-first for HTML, CSS, JS and the manifest (cache only when offline) and cache-first for images/fonts, so an iPhone can never pair a new page with stale CSS/JS again.
-- **Settings** — *Test Connection*, change password (rotates the session secret), **Export Index (JSON)**, **Import Index (JSON)**, lock/sign-out.
-- **Security first** — the bot token never leaves the Worker; every image is streamed through `/api/photos/:id/file`, so the Telegram file URL (which embeds the token) is never exposed. Setup endpoints automatically lock after setup completes.
+1. **دکمه آبی Deploy رو بزن** و با اکانت رایگان Cloudflare و GitHub وارد شو.
+2. **ربات تلگرام بساز:** به [@BotFather](https://t.me/BotFather) پیام بده، `/newbot` رو بزن، توکن رو نگه دار.
+3. **کانال خصوصی بساز:** توی تلگرام یک کانال خصوصی بساز، رباتت رو ادمین کن و یک پیام «hi» بفرست.
+4. **رمز بذار و تمومه!** آدرس سایتی که Cloudflare داده رو باز کن، توکن و کانال و رمز رو وارد کن.
 
----
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/imoments)
 
-## 🚀 Deploy in 3 steps
+> ⚠️ بعد از Deploy سریع قدم ۴ رو کامل کن؛ تا وقتی رمز نذاشتی، صفحه راه‌اندازی بازه.
 
-### Option A — One-click (creates the Worker + D1 for you)
+## چی داره؟
 
-1. Click **[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/mori-album)** and sign in with your Cloudflare account.
-2. Approve the new repository and click **Deploy** — Cloudflare creates the Worker `mori-album`, provisions the `mori-album-db` D1 database and deploys.
-   *Already connected the repo in Cloudflare Workers Builds?* Just hit **Retry build** — Wrangler 4 auto-provisions/links `mori-album-db` (or the D1 database bound in the Dashboard), no `database_id` needed.
-3. Open the Worker URL (e.g. `https://mori-album.<your-subdomain>.workers.dev`) and complete the 3-step setup wizard.
+- 🖼️ گالری شیشه‌ای روشن و تیره، فارسی و انگلیسی
+- 📱 نصب روی گوشی مثل اپ (PWA)
+- 📁 آلبوم، علاقه‌مندی، جستجو، برچسب و توضیح
+- 📤 آپلود با کشیدن و رها کردن، کیفیت اصلی حفظ می‌شه
+- 🍎 عکس آیفون (HEIC) خودکار تبدیل می‌شه
+- 🔒 رمز قفل، توکن ربات هیچ‌وقت به مرورگر نمی‌رسه
 
-### Option B — From the terminal (Wrangler)
+## خوبه بدونی
 
-```bash
-git clone https://github.com/m0riii/mori-album.git
-cd mori-album
-npm install
+- هر فایل حداکثر **۲۰ مگابایت** (محدودیت تلگرام)؛ برای عکس و اسکرین‌شات کافیه.
+- عکس‌ها روی سرور تلگرام هستن، ولی توی کانال خصوصی خودت و فقط با رمز خودت دیده می‌شن.
+- Cloudflare رایگانه؛ برای استفاده شخصی هیچ هزینه‌ای نداره.
 
-# 1. (Optional) create the D1 database and add its database_id to wrangler.toml — or skip this and let step 2 auto-create/link it
-npx wrangler d1 create mori-album-db
+## برای برنامه‌نویس‌ها
 
-# 2. Deploy (Wrangler 4 provisions/links the D1 database by name; schema is created automatically on the first API call)
-npx wrangler deploy
-```
-
-Then open the printed `*.workers.dev` URL and finish the wizard.
-
-> **Before you upload:** get a bot token from [@BotFather](https://t.me/BotFather) (`/newbot`), create a **private** Telegram channel, add your bot as **Admin** with *Post messages* + *Delete messages* permissions, and send any message in the channel.
-
-> ⚠️ **First-run note:** until you finish the wizard, the setup endpoints are open to anyone who knows your URL. Deploy, then open the URL and complete the 3 steps right away.
-
----
+<details>
+<summary>جزئیات فنی، API و توسعه محلی</summary>
 
 ## 🧠 How it works
 
@@ -199,30 +154,11 @@ The Worker runs **`ensureSchema()` on the first API call** — tables + indexes 
 
 ---
 
-## ⚠️ Honest limits (Telegram Bot API)
-
-iMoments uses the **free Telegram Bot API**, which has two hard file-size caps:
-
-| Operation | Limit |
-| --- | --- |
-| **Upload** (`sendDocument`) | up to **50 MB** per file (Telegram) |
-| **Download** (`getFile` / serving a photo back) | **20 MB** per file (Telegram) |
-
-Because the album must be able to *serve back* what you upload, **iMoments caps each file at 20 MB** and shows a clear error for anything larger. That covers almost every photo and screenshot; multi-minute videos or huge RAW files won't work. Other practical notes:
-
-- Files are stored in your **private Telegram channel** as documents, so the original bytes are preserved (no Telegram recompression). Telegram generates thumbnails for images and most documents; files without a thumbnail show a clean file tile.
-- Telegram channels are unlimited for normal use, but they are still Telegram's service — treat this as your own private cloud, not a guaranteed archival SLA.
-- Channel auto-detect uses `getUpdates`. If you ever set a webhook on the same bot, auto-detect is blocked; use the manual Channel ID field instead.
-- Cloudflare Workers free plan: 100,000 requests/day and 10 ms CPU per request — normal personal use fits easily (uploads/downloads are mostly I/O wait).
-- Login lockout: 5 wrong passwords → 5-minute cool-down. Setup is locked forever once completed (only the signed-in owner can change settings).
-
----
-
 ## 🛠 Local development
 
 ```bash
 npm install
-npx wrangler d1 create mori-album-db     # optional — add the id to wrangler.toml, or let Wrangler use the name
+npx wrangler d1 create imoments-db     # optional — add the id to wrangler.toml, or let Wrangler use the name
 npm run db:migrate:local                 # optional — the Worker auto-creates the schema
 npm run dev                              # http://localhost:8787
 ```
@@ -248,48 +184,10 @@ npm run deploy                # wrangler deploy
 
 ---
 
-## 📄 License
-
-[MIT](LICENSE) © 2026 Mori
-
----
-
-<div dir="rtl">
-
-## 🇮🇷 راهنمای فارسی
-
-**iMoments** (سابقاً Mori Album) یک آلبوم عکس ابری خصوصی و نامحدود است که کاملاً روی سرویس رایگان **Cloudflare Workers + D1** و **کانال خصوصی تلگرام خودت** اجرا می‌شود — بدون سرور، بدون سرویس پولی و بدون هیچ ردیابی.
-
-### ویژگی‌ها
-- **طراحی شیشه مایع** با دو تم: روشن آبی‌یخی و تیره زمردی-مشکی (تشخیص خودکار از سیستم + دکمه ☀️/🌙)، فونت **وزیرمتن** برای فارسی (راست‌به‌چپ) و **Inter** برای انگلیسی، تغییر آنی زبان **FA / EN**، و قابلیت نصب به‌عنوان اپ (PWA).
-- **راه‌اندازی سه‌مرحله‌ای (حدود ۲ دقیقه):** ۱) توکن ربات @BotFather را بچسبان و «تأیید» بزن؛ ۲) کانال خصوصی بساز، ربات را ادمین کن، یک پیام بفرست و «تشخیص خودکار کانال» را بزن (یا شناسه ‎-100… را دستی وارد کن)؛ ۳) گذرواژه قفل را تعیین کن (هش PBKDF2-SHA256 با صد هزار دور).
-- **بارگذاری با کشیدن و رها کردن** یا دکمه Upload؛ فایل‌ها به‌صورت سند (Document) در کانال خصوصی ذخیره می‌شوند تا **کیفیت اصلی** حفظ شود، با نوار پیشرفت و پیام خطای واضح. عکس‌های آیفون (HEIC/HEIF و TIFF/TIF) موقع آپلود خودکار به JPEG با کیفیت بالا (حداکثر ۴۰۹۶ پیکسل) تبدیل می‌شوند — در Safari آیفون/مک بومی، و در مرورگرهایی که پشتیبانی بومی ندارند با دو دیکودر سبک و on-demand از jsDelivr؛ اگر فایلی خراب باشد، نسخه اصلی با هشدار ملایم بارگذاری می‌شود تا هیچ عکسی از دست نرود.
-- **گالری** ستونی یا شبکه‌ای، گروه‌بندی بر اساس ماه یا روز، جستجوی فوری در نام فایل/توضیح/برچسب، علاقه‌مندی‌ها، اخیر و آلبوم‌های قابل‌ساخت.
-- **نمایش تمام‌صفحه** با کلیدهای ← → Esc، بزرگ‌نمایی، دانلود اصل فایل، ویرایش آلبوم/برچسب/توضیح و حذف (پیام از تلگرام هم پاک می‌شود).
-- **تنظیمات:** تست اتصال، تغییر گذرواژه، دریافت/بازیابی ایندکس (JSON) و قفل آلبوم.
-
-### استقرار در ۳ قدم
-۱. روی دکمه **Deploy to Cloudflare** در بالای همین صفحه بزن و وارد حسابت شو (D1 و Worker خودکار ساخته می‌شوند).
-۲. یا با ترمینال:
-```bash
-git clone https://github.com/m0riii/mori-album.git && cd mori-album
-npm install
-npx wrangler d1 create mori-album-db   # (اختیاری) شناسه چاپ‌شده را در wrangler.toml بگذار — یا مستقیم deploy کن تا خودکار ساخته/وصل شود
-npx wrangler deploy
-```
-۳. آدرس Worker را باز کن و ویزارد سه‌مرحله‌ای را کامل کن. جدول‌ها و ۵ آلبوم پیش‌فرض در اولین درخواست به‌صورت خودکار ساخته می‌شوند.
-
-> نکته: تا وقتی ویزارد را کامل نکرده‌ای، صفحه راه‌اندازی برای هر کسی که آدرس را بداند باز است؛ بعد از Deploy سریع آن را باز کن و سه قدم را تمام کن.
-
-### محدودیت‌های صادقانه (Telegram Bot API)
-- سقف **بارگذاری** در تلگرام ۵۰ مگابایت است، اما سقف **دریافت/نمایش** (getFile) **۲۰ مگابایت** است؛ به همین دلیل iMoments هر فایل بزرگ‌تر از **۲۰ مگابایت** را نمی‌پذیرد و خطای واضح نشان می‌دهد.
-- عکس‌ها به‌صورت سند ذخیره می‌شوند تا تلگرام کیفیتشان را کم نکند؛ تلگرام برای عکس‌ها و بیشتر سندها بندانگشتی می‌سازد.
-- اگر روی ربات وبهوک تنظیم شده باشد، «تشخیص خودکار کانال» کار نمی‌کند؛ شناسه کانال را دستی وارد کن.
-- پس از ۵ بار گذرواژه اشتباه، ورود ۵ دقیقه قفل می‌شود. پس از اتمام راه‌اندازی، مسیرهای setup برای همیشه قفل می‌شوند.
-
-### امنیت
-توکن ربات، هش گذرواژه و نشست فقط در D1 می‌مانند و هرگز به مرورگر فرستاده نمی‌شوند؛ تصاویر از طریق Worker جریان پیدا می‌کنند تا آدرس فایل تلگرام (که توکن در آن است) هرگز لو نرود. هیچ سرویس خارجی، فونت آنلاین یا آنالیتیکی در کار نیست؛ تنها استثنای عامدانه این است که وقتی عکس HEIC/HEIF یا TIFF را در مرورگری بدون پشتیبانی بومی آپلود کنی، صفحه دیکودر (heic-to یا UTIF + pako) را از cdn.jsdelivr.net می‌گیرد — پردازش عکس کاملاً داخل مرورگر خودت انجام می‌شود و همچنان مستقیم به کانال تلگرام می‌رود.
-
-**ساخته شده توسط Mori با ❤️**
+</details>
 
 </div>
+
+## License / مجوز
+
+[MIT](LICENSE) © 2026 Mori — Made by Mori with ❤️
