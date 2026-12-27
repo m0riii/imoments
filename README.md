@@ -16,13 +16,14 @@ Photos are stored in your own private Telegram channel, and the beautiful galler
 
 ## Install in 4 steps (about 5 minutes)
 
-1. **Click the blue Deploy button** and sign in with free Cloudflare and GitHub accounts.
+1. **Click the blue Deploy button** and sign in with free [Cloudflare](https://dash.cloudflare.com/sign-up) and [GitHub](https://github.com/signup) accounts.
 2. **Create a Telegram bot:** message [@BotFather](https://t.me/BotFather), send `/newbot`, keep the token.
 3. **Create a private channel:** make a private Telegram channel, add your bot as Admin, send a "hi" message.
 4. **Set a password and you're done!** Open the site address Cloudflare gave you, enter the token, channel, and password.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/imoments)
 
+> ⚠️ **Important:** Do **not** use Cloudflare's "Import from Git" menu — click the blue Deploy button directly so Cloudflare doesn't select an old repo from your GitHub account.
 > ⚠️ Finish step 4 right after Deploy; until you set a password, the setup page is open.
 
 ## Features
@@ -62,13 +63,14 @@ Photos are stored in your own private Telegram channel, and the beautiful galler
 
 ## نصب در ۴ قدم (حدود ۵ دقیقه)
 
-1. **دکمه آبی Deploy رو بزن** و با اکانت رایگان Cloudflare و GitHub وارد شو.
+1. **دکمه آبی Deploy رو بزن** و با اکانت رایگان [Cloudflare](https://dash.cloudflare.com/sign-up) و [GitHub](https://github.com/signup) وارد شو.
 2. **ربات تلگرام بساز:** به [@BotFather](https://t.me/BotFather) پیام بده، `/newbot` رو بزن، توکن رو نگه دار.
 3. **کانال خصوصی بساز:** توی تلگرام یک کانال خصوصی بساز، رباتت رو ادمین کن و یک پیام «hi» بفرست.
 4. **رمز بذار و تمومه!** آدرس سایتی که Cloudflare داده رو باز کن، توکن و کانال و رمز رو وارد کن.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/m0riii/imoments)
 
+> ⚠️ **مهم:** از منوی `Import from Git` داخل کلادفلر نروید — مستقیم همین دکمه آبی **Deploy** را بزنید تا کلادفلر ریپوی قبلی گیت‌هابتان را پیش‌فرض نیاورد.
 > ⚠️ بعد از Deploy سریع قدم ۴ رو کامل کن؛ تا وقتی رمز نذاشتی، صفحه راه‌اندازی بازه.
 
 ## چی داره؟
