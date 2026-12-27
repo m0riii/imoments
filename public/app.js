@@ -1496,8 +1496,13 @@
       return;
     }
     var groups = groupPhotos(state.photos);
-    var monthly = v !== 'recent' && v !== 'date' && v !== 'search';
+    var monthly = v !== 'recent' && v !== 'date' && v !== 'search' && v !== 'album' && !state.query;
     var out = monthly ? timelineDeckHtml(groups) : '';
+    if (v === 'album' && !state.query) {
+      out = '<div class="album-back-bar" style="margin:0 0 12px 0"><button class="btn-pill ghost" type="button" data-action="back-all-albums" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid var(--border);background:var(--glass);color:var(--text);cursor:pointer;backdrop-filter:blur(12px)">' +
+        (state.lang === 'fa' ? '→ همه آلبوم‌ها' : '← All Albums') +
+      '</button></div>' + out;
+    }
     groups.forEach(function (g) {
       var n = g.photos.length;
       var rem = n % 4;
@@ -3047,7 +3052,7 @@
         e.preventDefault();
         e.stopPropagation();
         scrollToMonth(el.getAttribute('data-month'));
-      } else if (action === 'deck-tab') {
+      } else if (action === 'back-all-albums') { state.deckTab = 'albums'; setView('all', null); return; } else if (action === 'deck-tab') {
         e.preventDefault();
         e.stopPropagation();
         state.deckTab = el.getAttribute('data-tab') === 'albums' ? 'albums' : 'months';

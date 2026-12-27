@@ -332,8 +332,8 @@ async function getPinnedMonths(db) {
 async function handleGetMonthMeta(request, env) {
   const db = env.DB;
   return json({
-    monthLabels: await getMonthLabels(db),
-    pinnedMonths: await getPinnedMonths(db)
+    monthLabels: monthLabels,
+    pinnedMonths: pinnedMonths
   });
 }
 
@@ -997,11 +997,63 @@ async function handleListPhotos(request, env) {
     }
   }
   if (sp.get('favorites') === '1') where.push('is_favorite = 1');
+  const monthLabels = await getMonthLabels(db);
+  const pinnedMonths = await getPinnedMonths(db);
   const q = (sp.get('q') || '').trim();
   if (q) {
-    const like = '%' + escapeLike(q.slice(0, 80)) + '%';
-    where.push("(filename LIKE ? ESCAPE '\\' OR IFNULL(caption, '') LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\')");
-    params.push(like, like, like);
+    const qClean = q.slice(0, 80);
+    const normFa = function (s) {
+      return String(s || '').toLowerCase()
+        .replace(/\u064a/g, '\u06cc')
+        .replace(/\u0643/g, '\u06a9')
+        .replace(/\u200c/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+    };
+    const qNorm = normFa(qClean);
+    const qVariants = [qClean];
+    const qFa = qClean.replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9');
+    const qAr = qClean.replace(/\u06cc/g, '\u064a').replace(/\u06a9/g, '\u0643');
+    if (qVariants.indexOf(qFa) === -1) qVariants.push(qFa);
+    if (qVariants.indexOf(qAr) === -1) qVariants.push(qAr);
+
+    const orParts = [];
+    for (let vi = 0; vi < qVariants.length; vi++) {
+      const like = '%' + escapeLike(qVariants[vi]) + '%';
+      orParts.push("filename LIKE ? ESCAPE '\\'");
+      orParts.push("IFNULL(caption, '') LIKE ? ESCAPE '\\'");
+      orParts.push("tags_json LIKE ? ESCAPE '\\'");
+      params.push(like, like, like);
+    }
+
+    // Also match month label tags (e.g. "تولد مسعود ۱۴۰۵")
+    const matchedMonths = [];
+    const mKeys = Object.keys(monthLabels || {});
+    for (let mi = 0; mi < mKeys.length; mi++) {
+      if (qNorm && normFa(monthLabels[mKeys[mi]]).indexOf(qNorm) !== -1) {
+        matchedMonths.push(mKeys[mi]);
+      }
+    }
+    if (matchedMonths.length) {
+      orParts.push("substr(COALESCE(taken_date, substr(created_at, 1, 10)), 1, 7) IN (" + matchedMonths.map(function () { return '?'; }).join(',') + ")");
+      for (let mi = 0; mi < matchedMonths.length; mi++) params.push(matchedMonths[mi]);
+    }
+
+    // Also match album names (e.g. "خانه مامان آذر ۱۴۰۵", "Mahsa&Mori Party")
+    const albumRows = await db.prepare('SELECT id, name, name_fa FROM albums').all();
+    const matchedAlbums = [];
+    const aList = albumRows.results || [];
+    for (let ai = 0; ai < aList.length; ai++) {
+      const a = aList[ai];
+      if (qNorm && (normFa(a.name).indexOf(qNorm) !== -1 || normFa(a.name_fa).indexOf(qNorm) !== -1)) {
+        matchedAlbums.push(a.id);
+      }
+    }
+    if (matchedAlbums.length) {
+      orParts.push("album_id IN (" + matchedAlbums.map(function () { return '?'; }).join(',') + ")");
+      for (let ai = 0; ai < matchedAlbums.length; ai++) params.push(matchedAlbums[ai]);
+    }
+
+    where.push('(' + orParts.join(' OR ') + ')');
   }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const sort = sp.get('sort') === 'added' ? 'added' : 'taken';
