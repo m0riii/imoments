@@ -51,6 +51,7 @@ const SCHEMA_STATEMENTS = [
     'is_favorite INTEGER NOT NULL DEFAULT 0, ' +
     'caption TEXT, ' +
     'taken_date TEXT, ' +
+    'media_group_id TEXT, ' +
     "created_at TEXT NOT NULL DEFAULT (datetime('now')), " +
     'FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE SET NULL)',
   'CREATE INDEX IF NOT EXISTS idx_photos_album ON photos(album_id)',
@@ -235,6 +236,14 @@ async function ensureSchema(db) {
 async function initSchema(db) {
   // db.batch() takes one prepared statement per item, so every DDL statement is kept as its own string.
   await db.batch(SCHEMA_STATEMENTS.map(function (sql) { return db.prepare(sql); }));
+  // Telegram media groups (album posts) are linked by media_group_id. Databases created before
+  // this column existed get it added here; "duplicate column name" on newer ones is expected.
+  try {
+    await db.prepare('ALTER TABLE photos ADD COLUMN media_group_id TEXT').run();
+  } catch (e) { /* column already exists */ }
+  try {
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_photos_media_group ON photos(media_group_id)').run();
+  } catch (e) { /* index is an optimization only */ }
   const row = await db.prepare('SELECT COUNT(*) AS n FROM albums').first();
   const count = row && typeof row.n === 'number' ? row.n : 0;
   if (count === 0) {
@@ -1431,7 +1440,7 @@ async function handleImportMonthMeta(db, body) {
 
 async function handleTestConnection(request, env) {
   const db = env.DB;
-  await ensureWebhook(request, db);
+  const webhook = await ensureWebhook(request, db);
   const token = await requireBotToken(db);
   const channelId = await getSetting(db, 'channel_id');
   let me;
@@ -1457,7 +1466,8 @@ async function handleTestConnection(request, env) {
     botUsername: me.username,
     botName: me.first_name || me.username,
     channelId: channelId || '',
-    channelTitle: channelTitle
+    channelTitle: channelTitle,
+    webhook: webhook
   });
 }
 
@@ -1491,21 +1501,25 @@ async function handleChangePassword(request, env) {
 async function ensureWebhook(request, db) {
   try {
     const token = await getSetting(db, 'bot_token');
-    if (!token) return;
+    if (!token) return { ok: false, error: 'No Telegram bot token is saved yet.' };
     let secret = await getSetting(db, 'webhook_secret');
     if (!secret) {
       secret = randomHex(24);
       await setSetting(db, 'webhook_secret', secret);
     }
     const origin = new URL(request.url).origin;
+    const url = origin + '/api/telegram/webhook';
     await tg(token, 'setWebhook', {
-      url: origin + '/api/telegram/webhook',
+      url: url,
       secret_token: secret,
       allowed_updates: ['channel_post', 'edited_channel_post'],
       drop_pending_updates: false
     });
+    return { ok: true, url: url };
   } catch (e) {
-    // Non-fatal: site upload still works; Test Connection retries this.
+    // Non-fatal: site upload still works; the caller gets the exact reason back.
+    const message = (e && (e.description || e.message)) ? (e.description || e.message) : String(e);
+    return { ok: false, error: String(message) };
   }
 }
 
@@ -1520,6 +1534,35 @@ async function findOrCreateAlbumByName(db, name) {
     'INSERT INTO albums (name, name_fa, icon, color, created_at) VALUES (?, ?, ?, ?, ?)'
   ).bind(clean, clean, '📁', '#0ea5e9', nowIso()).run();
   return ins.meta && ins.meta.last_row_id ? ins.meta.last_row_id : null;
+}
+
+// Telegram sends an album post as a media group: one message per photo, and the caption often
+// arrives only on one of them (usually the first, but the order is not guaranteed). Every message
+// of the group is linked by media_group_id; the album named by the caption is backfilled onto all
+// of them. Rows from older versions stored a '__group__:<id>' placeholder caption instead — both
+// are honoured so existing groups keep working.
+const LEGACY_GROUP_PREFIX = '__group__:';
+
+function legacyGroupCaption(groupId) {
+  return LEGACY_GROUP_PREFIX + groupId;
+}
+
+async function findGroupAlbumId(db, groupId) {
+  const row = await db.prepare(
+    'SELECT album_id FROM photos WHERE album_id IS NOT NULL AND (media_group_id = ? OR caption = ?) LIMIT 1'
+  ).bind(groupId, legacyGroupCaption(groupId)).first();
+  return row && row.album_id != null ? row.album_id : null;
+}
+
+async function backfillGroupAlbum(db, groupId, albumId) {
+  const legacy = legacyGroupCaption(groupId);
+  await db.prepare(
+    'UPDATE photos SET album_id = ? WHERE (media_group_id = ? OR caption = ?) AND (album_id IS NULL OR album_id != ?)'
+  ).bind(albumId, groupId, legacy, albumId).run();
+  // Fold the old placeholder captions into media_group_id so nothing keeps the '__group__:' marker.
+  await db.prepare(
+    'UPDATE photos SET media_group_id = ?, caption = NULL WHERE caption = ?'
+  ).bind(groupId, legacy).run();
 }
 
 async function handleTelegramWebhook(request, env) {
@@ -1565,16 +1608,21 @@ async function handleTelegramWebhook(request, env) {
   // Already indexed? (site uploads land here too) — just apply album/caption.
   const existing = await db.prepare('SELECT id, album_id FROM photos WHERE tg_message_id = ?').bind(post.message_id).first();
   if (existing) {
+    if (groupId) {
+      // Link the row to its media group so the rest of the group finds it.
+      await db.prepare('UPDATE photos SET media_group_id = ? WHERE id = ?').bind(groupId, existing.id).run();
+    }
     if (albumName) {
       const albumId = await findOrCreateAlbumByName(db, albumName);
       if (albumId) {
         await db.prepare('UPDATE photos SET album_id = ?, caption = ? WHERE id = ?')
           .bind(albumId, caption.slice(0, 1000), existing.id).run();
-        if (groupId) {
-          await db.prepare(
-            'UPDATE photos SET album_id = ? WHERE tg_message_id IN (SELECT tg_message_id FROM photos WHERE caption = ?)'
-          ).bind(albumId, '__group__:' + groupId).run();
-        }
+        if (groupId) await backfillGroupAlbum(db, groupId, albumId);
+      }
+    } else if (groupId) {
+      const siblingAlbumId = await findGroupAlbumId(db, groupId);
+      if (siblingAlbumId != null && siblingAlbumId !== existing.album_id) {
+        await db.prepare('UPDATE photos SET album_id = ? WHERE id = ?').bind(siblingAlbumId, existing.id).run();
       }
     }
     return json({ ok: true });
@@ -1584,18 +1632,18 @@ async function handleTelegramWebhook(request, env) {
   if (albumName) {
     albumId = await findOrCreateAlbumByName(db, albumName);
   } else if (groupId) {
-    // Caption may arrive on another message of the same album group.
-    const sibling = await db.prepare(
-      "SELECT album_id FROM photos WHERE caption = ? AND album_id IS NOT NULL LIMIT 1"
-    ).bind('__group__:' + groupId).first();
-    if (sibling) albumId = sibling.album_id;
+    // The caption may arrive on another message of the same album group (before or after this one).
+    albumId = await findGroupAlbumId(db, groupId);
   }
   const takenDate = post.date ? new Date(post.date * 1000).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const storedCaption = caption ? caption.slice(0, 1000) : (groupId ? '__group__:' + groupId : null);
+  const storedCaption = caption ? caption.slice(0, 1000) : null;
   await db.prepare(
-    'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?, ?)"
-  ).bind(fileId, thumbId, post.message_id, filename, mime, size, width, height, albumId, storedCaption, takenDate, nowIso()).run();
+    'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at, media_group_id) ' +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?, ?, ?)"
+  ).bind(fileId, thumbId, post.message_id, filename, mime, size, width, height, albumId, storedCaption, takenDate, nowIso(), groupId).run();
+  if (groupId && albumId != null) {
+    await backfillGroupAlbum(db, groupId, albumId);
+  }
   return json({ ok: true });
 }
 
