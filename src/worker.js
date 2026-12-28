@@ -461,7 +461,7 @@ async function buildSessionCookie(db, secure) {
   const secret = await getSetting(db, 'session_secret');
   if (!secret) throw new HttpError(500, 'Session secret missing');
   const exp = Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000;
-  const sig = await hmacSign(secret, 'mori-album-session:' + exp);
+  const sig = await hmacSign(secret, 'imoments-session:' + exp);
   const value = encodeURIComponent(exp + '.' + sig);
   return COOKIE_NAME + '=' + value + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + (SESSION_DAYS * 24 * 60 * 60) + (secure ? '; Secure' : '');
 }
@@ -479,7 +479,7 @@ async function isAuthenticated(request, db) {
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
   const secret = await getSetting(db, 'session_secret');
   if (!secret) return false;
-  const expected = await hmacSign(secret, 'mori-album-session:' + exp);
+  const expected = await hmacSign(secret, 'imoments-session:' + exp);
   return timingSafeEqualStr(expected, parts[1]);
 }
 
@@ -669,7 +669,7 @@ async function handleStatus(request, env) {
     const channelId = await getSetting(db, 'channel_id');
     const channelTitle = await getSetting(db, 'channel_title');
     return json({
-      app: 'mori-album',
+      app: 'imoments',
       version: APP_VERSION,
       setupComplete: false,
       authenticated: false,
@@ -684,10 +684,10 @@ async function handleStatus(request, env) {
   }
   const authed = await isAuthenticated(request, db);
   if (!authed) {
-    return json({ app: 'mori-album', version: APP_VERSION, setupComplete: true, authenticated: false });
+    return json({ app: 'imoments', version: APP_VERSION, setupComplete: true, authenticated: false });
   }
   return json({
-    app: 'mori-album',
+    app: 'imoments',
     version: APP_VERSION,
     setupComplete: true,
     authenticated: true,
@@ -1366,7 +1366,7 @@ async function handleExport(request, env) {
     };
   });
   return json({
-    app: 'mori-album',
+    app: 'imoments',
     version: 1,
     exportedAt: nowIso(),
     note: 'Index backup only. Photos stay in your private Telegram channel; this file contains Telegram file references, not the images.',
