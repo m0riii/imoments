@@ -1,5 +1,5 @@
 {
-  "name": "mori-album",
+  "name": "imoments",
   "version": "1.0.0",
   "private": true,
   "description": "iMoments (formerly Mori Album) — an unlimited private cloud photo album PWA on Cloudflare Workers + D1 + a private Telegram channel.",
@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:create": "wrangler d1 create mori-album-db",
-    "db:migrate:local": "wrangler d1 migrations apply mori-album-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply mori-album-db --remote",
+    "db:create": "wrangler d1 create imoments-db",
+    "db:migrate:local": "wrangler d1 migrations apply imoments-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply imoments-db --remote",
     "check": "node --check src/worker.js && node --check public/app.js && node --check public/sw.js"
   },
   "devDependencies": {

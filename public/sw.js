@@ -4,7 +4,7 @@
      index.html with a stale cached styles.css / app.js.
    - Images & fonts: cache-first (fast, offline-friendly).
    - Private /api/* traffic: never cached — always straight to the network. */
-var CACHE_NAME = 'mori-album-shell-v11';
+var CACHE_NAME = 'imoments-shell-v12';
 var SHELL = [
   '/',
   '/index.html',
