@@ -17,6 +17,7 @@
   var THEME_KEY = 'moriAlbumTheme';
   var LANG_KEY = 'moriAlbumLang';
   var LAYOUT_KEY = 'moriAlbumLayout';
+  var CALENDAR_KEY = 'moriAlbumCalendar';
   // Burst / similar-photo stacking (lightweight client-side dHash — no ML model, no network).
   var DHASH_KEY = 'imomentsDhashV1';
   var DHASH_MAX_DISTANCE = 16;                    // max Hamming distance between 64-bit dHashes (16 groups shifted selfies / slight-zoom bursts)
@@ -118,6 +119,10 @@
       cancel: 'Cancel',
       deleteBtn: 'Delete',
       settingsTitle: 'Settings',
+      calendarLabel: 'Calendar',
+      calendarHint: 'Choose how dates are shown across your album.',
+      calGregorian: 'Gregorian',
+      calShamsi: 'Shamsi (شمسی)',
       connection: 'Connection',
       botLabel: 'Telegram bot',
       channelLabel: 'Private channel',
@@ -322,6 +327,10 @@
       cancel: 'انصراف',
       deleteBtn: 'حذف',
       settingsTitle: 'تنظیمات',
+      calendarLabel: 'تقویم',
+      calendarHint: 'انتخاب کن تاریخ‌ها در آلبوم چطور نمایش داده شوند.',
+      calGregorian: 'میلادی',
+      calShamsi: 'شمسی',
       connection: 'اتصال',
       botLabel: 'ربات تلگرام',
       channelLabel: 'کانال خصوصی',
@@ -447,6 +456,7 @@
     lang: 'en',
     theme: 'light',
     layout: 'masonry',
+    calendar: 'gregorian',
     status: null,
     albums: [],
     photos: [],
@@ -662,24 +672,39 @@
     return r ? ' data-rot="' + r + '" style="--rot:' + r + 'deg"' : '';
   }
 
+  // Calendar preference: 'gregorian' (default: English Gregorian) or 'shamsi' (Persian calendar).
+  // Shamsi is rendered with the built-in, zero-dependency Intl Persian calendar; if the runtime
+  // lacks it we gracefully fall back to the Gregorian formatter.
+  var SHAMSI_LOCALE = 'fa-IR-u-ca-persian';
+  var SHAMSI_SUPPORTED = (function () {
+    try {
+      var out = new Intl.DateTimeFormat(SHAMSI_LOCALE, { month: 'long', year: 'numeric' }).format(new Date(2025, 3, 24));
+      return /اردیبهشت/.test(out) && /[۰-۹]/.test(out);
+    } catch (e) { return false; }
+  })();
+  function isShamsi() { return state.calendar === 'shamsi' && SHAMSI_SUPPORTED; }
+  function dateLocale() { return isShamsi() ? SHAMSI_LOCALE : localeTag(); }
   function formatMonthLabel(key) {
     var d = parseDateOnly(key + '-01');
-    try { return new Intl.DateTimeFormat(localeTag(), { month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+    try { return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
   }
   function formatDayLabel(key) {
     var d = parseDateOnly(key);
-    try { return new Intl.DateTimeFormat(localeTag(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+    try { return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+  }
+  function formatShamsiMonthOf(p) {
+    try { return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
   }
   function formatShortDate(p) {
-    try { return new Intl.DateTimeFormat(localeTag(), { day: 'numeric', month: 'short', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+    try { return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
   }
   function formatLongDate(p) {
-    try { return new Intl.DateTimeFormat(localeTag(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+    try { return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
   }
   function formatDateTime(iso) {
     var d = new Date(iso || Date.now());
     if (isNaN(d.getTime())) return '—';
-    try { return new Intl.DateTimeFormat(localeTag(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); } catch (e) { return String(iso); }
+    try { return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); } catch (e) { return String(iso); }
   }
   function formatBytes(n) {
     if (!n) return '—';
@@ -720,8 +745,24 @@
     renderAll();
   }
 
+  function applyCalendar(cal) {
+    state.calendar = cal === 'shamsi' ? 'shamsi' : 'gregorian';
+    try { localStorage.setItem(CALENDAR_KEY, state.calendar); } catch (e) { /* ignore */ }
+    syncCalendarSeg();
+    renderAll();
+  }
+
+  function syncCalendarSeg() {
+    $$('[data-calendar]').forEach(function (b) {
+      var on = b.getAttribute('data-calendar') === state.calendar;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   function renderAll() {
     $$('.seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
+    syncCalendarSeg();
     if (state.status && state.status.authenticated && !$('#screen-app').hidden) {
       renderAlbumsNav();
       updateHeader();
@@ -1058,7 +1099,7 @@
       return '<div class="album-row' + (active ? ' active' : '') + '">' +
         '<button class="nav-item' + (active ? ' active' : '') + '" type="button" data-album-id="' + a.id + '">' +
           '<span class="album-emoji">' + esc(a.icon || '📁') + '</span>' +
-          '<span class="album-name">' + esc(albumName(a)) + '</span>' +
+          '<span class="album-name" dir="auto">' + esc(albumName(a)) + '</span>' +
           '<span class="nav-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
         '</button>' +
         '<button class="mini-btn album-row-edit" type="button" data-action="edit-album" data-album="' + a.id + '" title="' + esc(t('editAlbumTitle')) + '" aria-label="' + esc(t('editAlbumTitle')) + '"><svg class="ico"><use href="#i-pencil"/></svg></button>' +
@@ -2274,7 +2315,11 @@
     });
     var groups = order.map(function (k) {
       var isDay = v === 'date';
-      return { key: k, isDay: isDay, label: isDay ? formatDayLabel(k) : formatMonthLabel(k), photos: map[k] };
+      var list = map[k];
+      // Shamsi mode: a Gregorian month bucket can straddle two Persian months, so label it from the
+      // newest photo actually inside it (keys stay Gregorian so labels/pins/scroll keep working).
+      var label = isDay ? formatDayLabel(k) : (isShamsi() ? formatShamsiMonthOf(list[0]) : formatMonthLabel(k));
+      return { key: k, isDay: isDay, label: label, photos: list };
     });
     if (v !== 'date') {
       // Pinned months always float to the top (newest first), then the rest newest first.
@@ -3047,6 +3092,7 @@
     hideResult('#set-import-result');
     $('#set-current-pw').value = '';
     $('#set-new-pw').value = '';
+    syncCalendarSeg();
     $('#settings-modal').hidden = false;
     closeSidebar();
     updateMobileNav();
@@ -4325,6 +4371,12 @@
         return;
       }
 
+      var calBtn = target.closest('[data-calendar]');
+      if (calBtn) {
+        applyCalendar(calBtn.getAttribute('data-calendar'));
+        return;
+      }
+
       var viewBtn = target.closest('[data-view]');
       if (viewBtn) {
         setView(viewBtn.getAttribute('data-view'), null);
@@ -4422,6 +4474,16 @@
       }
     } catch (e2) { /* ignore */ }
 
+    // Cursor-following specular shimmer on Liquid Glass primary pills (--mx/--my in %)
+    document.addEventListener('pointermove', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.btn-primary') : null;
+      if (!btn) return;
+      var r = btn.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      btn.style.setProperty('--mx', Math.round(((e.clientX - r.left) / r.width) * 100) + '%');
+      btn.style.setProperty('--my', Math.round(((e.clientY - r.top) / r.height) * 100) + '%');
+    }, { passive: true });
+
     // Service worker (PWA) — https or localhost only
     try {
       var host = location.hostname;
@@ -4435,15 +4497,17 @@
   }
 
   function initPrefs() {
-    var storedLang = null, storedTheme = null, storedLayout = null;
+    var storedLang = null, storedTheme = null, storedLayout = null, storedCalendar = null;
     try {
       storedLang = localStorage.getItem(LANG_KEY);
       storedTheme = localStorage.getItem(THEME_KEY);
       storedLayout = localStorage.getItem(LAYOUT_KEY);
+      storedCalendar = localStorage.getItem(CALENDAR_KEY);
     } catch (e) { /* ignore */ }
     var nav = (navigator.language || 'en').toLowerCase();
     state.lang = storedLang || (nav.indexOf('fa') === 0 ? 'fa' : 'en');
     state.layout = storedLayout === 'grid' ? 'grid' : 'masonry';
+    state.calendar = storedCalendar === 'shamsi' ? 'shamsi' : 'gregorian';
     var prefersDark = false;
     try { prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e2) { prefersDark = false; }
     state.theme = storedTheme || (prefersDark ? 'dark' : 'light');
@@ -4452,7 +4516,7 @@
   }
 
   // Expose a tiny debug handle (no secrets, read-only helpers)
-  window.MoriAlbum = { state: state, refreshStatus: refreshStatus, extractDateFromFilename: extractDateFromFilename, photoDate: photoDate, dateKey: dateKey };
+  window.MoriAlbum = { state: state, refreshStatus: refreshStatus, extractDateFromFilename: extractDateFromFilename, photoDate: photoDate, dateKey: dateKey, formatShortDate: formatShortDate, formatLongDate: formatLongDate };
 
   function boot() {
     if (!location.pathname.endsWith('.html') && location.pathname !== '/' && location.pathname !== '') {
