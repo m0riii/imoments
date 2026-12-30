@@ -19,7 +19,7 @@
   var LAYOUT_KEY = 'moriAlbumLayout';
   // Burst / similar-photo stacking (lightweight client-side dHash — no ML model, no network).
   var DHASH_KEY = 'imomentsDhashV1';
-  var DHASH_MAX_DISTANCE = 10;                    // max Hamming distance between 64-bit dHashes
+  var DHASH_MAX_DISTANCE = 16;                    // max Hamming distance between 64-bit dHashes (16 groups shifted selfies / slight-zoom bursts)
   var DHASH_WINDOW_MS = 24 * 60 * 60 * 1000;      // shots must be within 24h of each other
   var DHASH_STORE_LIMIT = 4000;                   // keep localStorage bounded
   var THUMB_QS = 'thumb=3';                       // bumped from thumb=2 so old small thumbnails are busted
@@ -1027,7 +1027,7 @@
     var first = !pill.classList.contains('is-visible');
     if (first) pill.classList.add('no-transition');
     pill.style.height = ar.height + 'px';
-    pill.style.transform = 'translate3d(0,' + Math.round(top) + 'px,0)';
+    pill.style.transform = 'translate3d(0,' + Math.round(top) + 'px,0) scale(var(--pill-scale, 1))';
     pill.classList.remove('is-hidden');
     pill.classList.add('is-visible');
     if (first) {
@@ -1036,6 +1036,307 @@
         requestAnimationFrame(function () { pill.classList.remove('no-transition'); });
       });
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Interactive touch/pointer scrubbing along the sidebar pill.
+  // A quick tap still activates the row normally. A press-and-hold (~130 ms) on a
+  // nav item, or a mouse drag on desktop, latches "scrub" mode: the glossy .nav-pill
+  // follows the finger with a subtle scale pop/glow and the row under the finger lights
+  // up; releasing activates that row. A quick touch that moves first stays a native
+  // scroll, so long album lists still scroll cleanly.
+  // -------------------------------------------------------------------------
+  var navScrub = {
+    active: false, pending: false, pointerId: null, pointerType: '',
+    timer: 0, raf: 0, startX: 0, startY: 0, x: 0, y: 0,
+    pillHeight: 38, hover: null, suppressClickUntil: 0, touchId: null
+  };
+
+  function sidebarScroller() { return $('#side-scroll'); }
+
+  function sidebarNavItems() {
+    var scroller = sidebarScroller();
+    if (!scroller) return [];
+    return Array.prototype.slice.call(scroller.querySelectorAll('.side-nav .nav-item, #albums-nav .nav-item'));
+  }
+
+  function navItemAtClientY(clientY) {
+    var scroller = sidebarScroller();
+    if (!scroller) return null;
+    var sr = scroller.getBoundingClientRect();
+    if (clientY < sr.top - 2 || clientY > sr.bottom + 2) return null;
+    var items = sidebarNavItems();
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i].getBoundingClientRect();
+      if (!r.height) continue;
+      if (clientY >= r.top - 2 && clientY <= r.bottom + 2) return items[i];
+    }
+    return null;
+  }
+
+  function setScrubHover(item) {
+    if (navScrub.hover === item) return;
+    if (navScrub.hover) navScrub.hover.classList.remove('is-scrub-hover');
+    navScrub.hover = item || null;
+    if (item) {
+      item.classList.remove('is-scrub-hover');
+      void item.offsetWidth; // retrigger navIconPop on the icon while moving across rows
+      item.classList.add('is-scrub-hover');
+    }
+  }
+
+  function paintScrubPill() {
+    var scroller = sidebarScroller();
+    var pill = $('#nav-pill');
+    if (!scroller || !pill) return;
+    var sr = scroller.getBoundingClientRect();
+    var h = navScrub.pillHeight || 38;
+    var top = navScrub.y - sr.top + scroller.scrollTop - h / 2;
+    var max = Math.max(0, scroller.scrollHeight - h);
+    if (top < 0) top = 0;
+    if (top > max) top = max;
+    pill.style.height = h + 'px';
+    pill.style.transform = 'translate3d(0,' + Math.round(top) + 'px,0) scale(var(--pill-scale, 1))';
+    pill.classList.remove('is-hidden');
+    pill.classList.add('is-visible');
+  }
+
+  function scrubAutoScrollTick() {
+    if (!navScrub.active) return;
+    var scroller = sidebarScroller();
+    if (!scroller) return;
+    var sr = scroller.getBoundingClientRect();
+    var edge = 26;
+    var dy = 0;
+    if (navScrub.y < sr.top + edge) dy = -Math.ceil((sr.top + edge - navScrub.y) / 4);
+    else if (navScrub.y > sr.bottom - edge) dy = Math.ceil((navScrub.y - (sr.bottom - edge)) / 4);
+    dy = Math.max(-10, Math.min(10, dy));
+    if (dy && scroller.scrollHeight > scroller.clientHeight) {
+      var before = scroller.scrollTop;
+      scroller.scrollTop += dy;
+      if (scroller.scrollTop !== before) {
+        var item = navItemAtClientY(navScrub.y);
+        if (item && item.offsetHeight) navScrub.pillHeight = item.offsetHeight;
+        setScrubHover(item);
+        paintScrubPill();
+      }
+    }
+    navScrub.raf = requestAnimationFrame(scrubAutoScrollTick);
+  }
+
+  function beginNavScrub(pointerId, pointerType, clientY) {
+    if (navScrub.active) return;
+    var scroller = sidebarScroller();
+    var pill = $('#nav-pill');
+    if (!scroller || !pill) return;
+    navScrub.pending = false;
+    clearTimeout(navScrub.timer);
+    navScrub.timer = 0;
+    navScrub.active = true;
+    navScrub.pointerId = pointerId;
+    navScrub.pointerType = pointerType || 'touch';
+    navScrub.y = clientY;
+    var startItem = navItemAtClientY(clientY);
+    navScrub.pillHeight = (startItem && startItem.offsetHeight) || 38;
+    try { if (window.getSelection) window.getSelection().removeAllRanges(); } catch (e) { /* ignore */ }
+    try { if (navigator.vibrate && pointerType === 'touch') navigator.vibrate(8); } catch (e) { /* ignore */ }
+    scroller.classList.add('is-scrubbing');
+    pill.classList.add('is-scrubbing');
+    pill.classList.remove('no-transition');
+    setScrubHover(startItem);
+    paintScrubPill();
+    cancelAnimationFrame(navScrub.raf);
+    navScrub.raf = requestAnimationFrame(scrubAutoScrollTick);
+  }
+
+  function updateNavScrub(clientX, clientY) {
+    if (!navScrub.active) return;
+    navScrub.x = clientX;
+    navScrub.y = clientY;
+    var item = navItemAtClientY(clientY);
+    if (item && item.offsetHeight) navScrub.pillHeight = item.offsetHeight;
+    setScrubHover(item);
+    paintScrubPill();
+  }
+
+  function clearScrubState() {
+    var scroller = sidebarScroller();
+    var pill = $('#nav-pill');
+    clearTimeout(navScrub.timer);
+    navScrub.timer = 0;
+    cancelAnimationFrame(navScrub.raf);
+    navScrub.raf = 0;
+    if (scroller) scroller.classList.remove('is-scrubbing');
+    if (pill) pill.classList.remove('is-scrubbing');
+    if (navScrub.hover) navScrub.hover.classList.remove('is-scrub-hover');
+    navScrub.hover = null;
+    navScrub.active = false;
+    navScrub.pending = false;
+    navScrub.pointerId = null;
+    navScrub.touchId = null;
+  }
+
+  function activateSidebarNavItem(item) {
+    if (!item) return false;
+    if (item.hasAttribute('data-view')) { setView(item.getAttribute('data-view'), null); return true; }
+    if (item.hasAttribute('data-album-id')) { setView('album', Number(item.getAttribute('data-album-id'))); return true; }
+    return false;
+  }
+
+  function finishNavScrub(clientY, cancelled) {
+    if (!navScrub.active) {
+      if (navScrub.pending) { clearTimeout(navScrub.timer); navScrub.timer = 0; navScrub.pending = false; navScrub.pointerId = null; }
+      return;
+    }
+    var y = typeof clientY === 'number' ? clientY : navScrub.y;
+    clearScrubState();
+    navScrub.suppressClickUntil = Date.now() + 420;
+    var item = cancelled ? null : navItemAtClientY(y);
+    if (item && activateSidebarNavItem(item)) return; // setView() closes the drawer and springs the pill to the new active row
+    positionNavPill(); // ended on a heading / + New album / empty area: snap back to the active row
+  }
+
+  function bindSidebarScrub() {
+    var sidebar = $('#sidebar');
+    var scroller = sidebarScroller();
+    if (!sidebar || !scroller) return;
+    var IGNORE_SEL = '.mini-btn, .album-row-edit, .side-label, .side-empty';
+    var ITEM_SEL = '.side-nav .nav-item, #albums-nav .nav-item';
+
+    function pointerTargetInfo(e) {
+      var el = e.target;
+      if (!el || !el.closest) return null;
+      if (el.closest(IGNORE_SEL)) return null;
+      return el.closest(ITEM_SEL);
+    }
+
+    function startPending(pointerId, pointerType, x, y) {
+      navScrub.pending = true;
+      navScrub.pointerId = pointerId;
+      navScrub.pointerType = pointerType;
+      navScrub.startX = x; navScrub.startY = y;
+      navScrub.x = x; navScrub.y = y;
+      if (pointerType === 'mouse') {
+        // Desktop mouse can latch as soon as the pointer really moves (checked in onMove).
+        navScrub.timer = 0;
+      } else {
+        // Touch/pen: hold ~130 ms to enter scrub; a quick swipe is left to native scrolling.
+        clearTimeout(navScrub.timer);
+        navScrub.timer = setTimeout(function () {
+          if (!navScrub.pending || navScrub.pointerId !== pointerId) return;
+          beginNavScrub(pointerId, pointerType, navScrub.y);
+        }, 130);
+      }
+    }
+
+    function cancelPending() {
+      clearTimeout(navScrub.timer);
+      navScrub.timer = 0;
+      navScrub.pending = false;
+      navScrub.pointerId = null;
+      navScrub.touchId = null;
+    }
+
+    function onPointerDown(e) {
+      if (navScrub.active || navScrub.pending) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.isPrimary === false) return;
+      if (!pointerTargetInfo(e)) return;
+      startPending(e.pointerId, e.pointerType || 'mouse', e.clientX, e.clientY);
+    }
+
+    function onPointerMove(e) {
+      if (navScrub.pointerId !== e.pointerId) return;
+      if (navScrub.active) {
+        updateNavScrub(e.clientX, e.clientY);
+        if (e.cancelable && navScrub.pointerType !== 'mouse') e.preventDefault();
+        return;
+      }
+      if (!navScrub.pending) return;
+      var dx = Math.abs(e.clientX - navScrub.startX);
+      var dy = Math.abs(e.clientY - navScrub.startY);
+      if (navScrub.pointerType === 'mouse') {
+        if (dx + dy > 5) {
+          beginNavScrub(e.pointerId, 'mouse', e.clientY);
+          updateNavScrub(e.clientX, e.clientY);
+        }
+      } else if (dy > 10 && dy > dx) {
+        cancelPending(); // user is scrolling before the hold fired
+      } else {
+        navScrub.y = e.clientY;
+      }
+    }
+
+    function onPointerUp(e) {
+      if (navScrub.pointerId !== e.pointerId) return;
+      if (navScrub.active) finishNavScrub(e.clientY, e.type === 'pointercancel');
+      else cancelPending();
+    }
+
+    scroller.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    // Touch-event mirror for iOS Safari gestures where pointer events are not delivered.
+    // touchmove is non-passive so an active scrub can preventDefault() and stop scrolling/selection.
+    scroller.addEventListener('touchstart', function (e) {
+      if (navScrub.active || navScrub.pending) return;
+      if (e.touches.length !== 1) return;
+      var el = e.target;
+      if (!el || !el.closest) return;
+      if (el.closest(IGNORE_SEL)) return;
+      if (!el.closest(ITEM_SEL)) return;
+      var t = e.touches[0];
+      navScrub.touchId = t.identifier;
+      startPending('touch-' + t.identifier, 'touch', t.clientX, t.clientY);
+    }, { passive: true });
+
+    scroller.addEventListener('touchmove', function (e) {
+      if (navScrub.active) {
+        if (e.cancelable) e.preventDefault();
+        if (e.touches.length) updateNavScrub(e.touches[0].clientX, e.touches[0].clientY);
+        return;
+      }
+      if (!navScrub.pending || navScrub.pointerId !== 'touch-' + navScrub.touchId) return;
+      if (e.touches.length !== 1) return;
+      var t = e.touches[0];
+      var dx = Math.abs(t.clientX - navScrub.startX);
+      var dy = Math.abs(t.clientY - navScrub.startY);
+      if (dy > 10 && dy > dx) cancelPending();
+      else navScrub.y = t.clientY;
+    }, { passive: false });
+
+    scroller.addEventListener('touchend', function (e) {
+      if (navScrub.active) {
+        var t = e.changedTouches && e.changedTouches[0];
+        finishNavScrub(t ? t.clientY : navScrub.y, false);
+      } else if (navScrub.pending && navScrub.pointerId === 'touch-' + navScrub.touchId) {
+        cancelPending();
+      }
+    });
+    scroller.addEventListener('touchcancel', function () {
+      if (navScrub.active) finishNavScrub(navScrub.y, true);
+      else if (navScrub.pending) cancelPending();
+    });
+
+    // Suppress the synthetic click that follows a scrubbed release.
+    sidebar.addEventListener('click', function (e) {
+      if (Date.now() < navScrub.suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+    // Block iOS long-press callout menu and selection while pressing/scrubbing.
+    sidebar.addEventListener('contextmenu', function (e) {
+      if (navScrub.active || navScrub.pending || Date.now() < navScrub.suppressClickUntil) e.preventDefault();
+    });
+    sidebar.addEventListener('selectstart', function (e) {
+      if (navScrub.active || navScrub.pending) e.preventDefault();
+    });
+    document.addEventListener('touchmove', function (e) {
+      if (navScrub.active && e.cancelable) e.preventDefault();
+    }, { passive: false });
   }
 
   function updateMobileNav() {
@@ -3305,8 +3606,9 @@
       if (dropped.length) openUploadPrompt(dropped, defaultPromptAlbumId());
     });
 
-    // Sidebar backdrop
+    // Sidebar backdrop + touch-scrubbing pill
     $('#sidebar-backdrop').addEventListener('click', closeSidebar);
+    bindSidebarScrub();
 
     // Gallery: image fade-in + resilient retry (capture, because load/error do not bubble)
     $('#gallery').addEventListener('load', function (e) {
