@@ -94,6 +94,7 @@
       emptyAlbumText: 'Upload into this album, or open a photo and pick this album from Details.',
       favorite: 'Add to favorites',
       zoom: 'Zoom',
+      rotate: 'Rotate 90°',
       download: 'Download original',
       editInfo: 'Details',
       close: 'Close',
@@ -297,6 +298,7 @@
       emptyAlbumText: 'در همین آلبوم بارگذاری کن، یا یک عکس را باز کن و از «جزئیات» این آلبوم را انتخاب کن.',
       favorite: 'افزودن به علاقه‌مندی‌ها',
       zoom: 'بزرگ‌نمایی',
+      rotate: 'چرخش ۹۰ درجه',
       download: 'دانلود فایل اصلی',
       editInfo: 'جزئیات',
       close: 'بستن',
@@ -452,7 +454,7 @@
     monthLabels: {},
     pinnedMonths: [],
     pinnedAlbums: [],
-    deckTab: 'months',
+    deckTab: 'albums',
     expandedDeck: null,
     _lbConverting: false,
     loading: false,
@@ -595,18 +597,69 @@
     return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   }
 
+  function validYmd(year, month, day) {
+    var y = Number(year), m = Number(month), d = Number(day);
+    if (!(y >= 1995 && y <= new Date().getFullYear() + 1)) return null;
+    if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+    var dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+    return String(y) + '-' + pad2(m) + '-' + pad2(d);
+  }
+
+  // Real shoot date hidden in camera / phone filenames:
+  //   2025_05_14_20_40_42_IMG_5187.HEIC -> 2025-05-14
+  //   IMG_20240310_120000.jpg           -> 2024-03-10
+  //   Screenshot 2025-05-14 at 10.20    -> 2025-05-14
+  // Invalid dates and plain names like IMG_1234.JPG return null.
+  function extractDateFromFilename(filename) {
+    var name = String(filename == null ? '' : filename).split(/[\\/]/).pop();
+    if (!name) return null;
+    var m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
+    if (m) { var v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
+    if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    m = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(?:[^0-9]|$)/.exec(name);
+    if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    return null;
+  }
+
+  function uploadDateKey(p) {
+    var c = new Date(p && p.createdAt ? p.createdAt : Date.now());
+    if (isNaN(c.getTime())) return new Date().toISOString().slice(0, 10);
+    return c.getFullYear() + '-' + pad2(c.getMonth() + 1) + '-' + pad2(c.getDate());
+  }
+
+  // Real shoot date priority: valid taken_at/EXIF -> date parsed from the filename -> upload date.
+  // A taken_date that is merely the upload day (how Telegram channel posts are stamped) does not
+  // hide a real date in the filename.
+  function dateKey(p) {
+    if (!p) return new Date().toISOString().slice(0, 10);
+    var taken = p.takenDate && /^\d{4}-\d{2}-\d{2}/.test(p.takenDate) ? p.takenDate.slice(0, 10) : null;
+    var fromName = extractDateFromFilename(p.filename);
+    var uploaded = uploadDateKey(p);
+    if (fromName && fromName !== uploaded && (!taken || taken === uploaded)) return fromName;
+    if (taken) return taken;
+    if (fromName) return fromName;
+    return uploaded;
+  }
+
   function photoDate(p) {
-    var d = parseDateOnly(p.takenDate);
+    var d = parseDateOnly(dateKey(p));
     if (d) return d;
-    var c = new Date(p.createdAt || Date.now());
+    var c = new Date(p && p.createdAt ? p.createdAt : Date.now());
     return isNaN(c.getTime()) ? new Date() : c;
   }
 
-  function dateKey(p) {
-    if (p.takenDate && /^\d{4}-\d{2}-\d{2}/.test(p.takenDate)) return p.takenDate.slice(0, 10);
-    var c = new Date(p.createdAt || Date.now());
-    if (isNaN(c.getTime())) return new Date().toISOString().slice(0, 10);
-    return c.getFullYear() + '-' + pad2(c.getMonth() + 1) + '-' + pad2(c.getDate());
+  function photoRotation(p) {
+    var n = Number(p && p.rotation);
+    if (!isFinite(n)) return 0;
+    return ((Math.round(n / 90) * 90) % 360 + 360) % 360;
+  }
+
+  // Rotation attributes for any photo <img> (card, deck cover, hanging card, lightbox).
+  function rotAttrs(p) {
+    var r = photoRotation(p);
+    return r ? ' data-rot="' + r + '" style="--rot:' + r + 'deg"' : '';
   }
 
   function formatMonthLabel(key) {
@@ -661,6 +714,7 @@
     $$('[data-i18n-html]').forEach(function (el) { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
     $$('[data-i18n-placeholder]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))); });
     $$('[data-i18n-title]').forEach(function (el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
+    $$('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
     $$('[data-lang-code]').forEach(function (el) { el.textContent = state.lang === 'fa' ? 'EN' : 'فا'; });
     refreshUploadPromptText();
     renderAll();
@@ -1523,7 +1577,7 @@
     var hovered = !!(stack && stack.count > 1);
     var media;
     if (image) {
-      media = '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="' + esc(p.filename) + '" loading="lazy" decoding="async" draggable="false">';
+      media = '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="' + esc(p.filename) + '" loading="lazy" decoding="async" draggable="false"' + rotAttrs(p) + '>';
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
@@ -1585,7 +1639,7 @@
     if (isImage(p)) {
       // alt is intentionally empty: if the thumbnail fails, CSS swaps in the frosted photo-icon fallback
       // instead of raw browser alt text across the glass card.
-      return '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false">' +
+      return '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false"' + rotAttrs(p) + '>' +
         '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>';
     }
     return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
@@ -1620,13 +1674,13 @@
     }
     var pinLabel = t(pinned ? 'unpinAlbum' : 'pinAlbum');
     var aria = t('albumDeckOpen', { name: name }) + ' · ' + countText;
-    var badge = picks.length ? '<span class="deck-emoji-badge" aria-hidden="true">' + esc(emoji) + '</span>' : '';
+    // Cover photos stay completely clean: no floating folder/emoji badge on the deck covers.
     return '<div class="deck-item album-deck-item' + (pinned ? ' is-pinned' : '') + (isCurrent ? ' is-current' : '') + '" data-album-deck="' + a.id + '" data-deck-key="a:' + a.id + '" data-deck-label="' + esc(name) + '">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
       '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
-        '<span class="deck-stack has-' + (picks.length || 1) + '">' + badge + stack + '</span>' +
+        '<span class="deck-stack has-' + (picks.length || 1) + '">' + stack + '</span>' +
         '<span class="deck-label">' +
-          '<span class="deck-month"><span class="deck-month-name" dir="auto">' + esc(name) + '</span></span>' +
+          '<span class="deck-month album-deck-name"><span class="deck-month-name" dir="auto">' + esc(name) + '</span></span>' +
           '<span class="deck-pills">' +
             '<span class="deck-count-pill">' + esc(countText) + '</span>' +
           '</span>' +
@@ -1679,19 +1733,18 @@
         stack += '<span class="deck-card deck-left">' + deckMediaHtml(picks[1]) + '</span>';
       }
       stack += '<span class="deck-card deck-front">' + deckMediaHtml(picks[0]) + '</span>';
-      var tagHtml = '';
-      if (custom) {
-        tagHtml = '<span class="deck-tag' + (pinned ? ' pinned' : '') + '"><svg class="ico"><use href="#' + (pinned ? 'i-pin' : 'i-tag') + '"/></svg><span dir="auto">' + esc(custom) + '</span></span>';
-      } else if (pinned) {
-        tagHtml = '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>';
-      }
-      var aria = t('deckJump', { month: g.label }) + ' · ' + countText;
-      monthCards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" data-deck-key="m:' + esc(g.key) + '" data-deck-label="' + esc(g.label) + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
+      // A custom month label becomes the bold primary heading; the calendar month turns into a
+      // subtle secondary line underneath it.
+      var primaryLabel = custom || g.label;
+      var subLabel = custom ? g.label : '';
+      var pinTag = pinned && !custom ? '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>' : '';
+      var aria = t('deckJump', { month: primaryLabel }) + ' · ' + countText;
+      monthCards += '<button class="deck-item month-deck-item' + (pinned ? ' is-pinned' : '') + (custom ? ' has-custom-label' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" data-deck-key="m:' + esc(g.key) + '" data-deck-label="' + esc(primaryLabel) + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: primaryLabel })) + '">' +
         '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
         '<span class="deck-stack has-' + picks.length + '">' + stack + '</span>' +
         '<span class="deck-label">' +
-          '<span class="deck-month">' + esc(g.label) + '</span>' +
-          '<span class="deck-pills">' + tagHtml + '<span class="deck-count-pill">' + esc(countText) + '</span></span>' +
+          '<span class="deck-month"><span class="deck-month-name" dir="auto">' + esc(primaryLabel) + '</span>' + (subLabel ? '<span class="deck-cal" dir="auto">' + esc(subLabel) + '</span>' : '') + '</span>' +
+          '<span class="deck-pills">' + pinTag + '<span class="deck-count-pill">' + esc(countText) + '</span></span>' +
         '</span>' +
       '</button>';
     });
@@ -1699,6 +1752,7 @@
     var albumCards = albumDeckTabHtml();
     var tab = state.deckTab === 'albums' ? 'albums' : 'months';
     if (tab === 'months' && !hasMonths) tab = 'albums';
+    if (tab === 'albums' && !albumsForDeck().length) tab = 'months';
     var isAlbums = tab === 'albums';
     var cards = isAlbums ? albumCards : monthCards;
     if (!cards) return '';
@@ -1735,14 +1789,20 @@
     var media;
     if (image) {
       media = '<span class="hang-photo">' +
-        '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false">' +
+        '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false"' + rotAttrs(p) + '>' +
         '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>' +
       '</span>';
     } else {
       media = '<span class="hang-photo hang-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
     }
-    var date = '';
-    if (p.takenDate || p.createdAt) date = '<span class="hang-date" dir="auto">' + esc(formatShortDate(p)) + '</span>';
+    // Show the real shoot date parsed from the filename instead of a misleading upload day;
+    // when only the upload day is known, fall back to the caption if there is one.
+    var dateText = '';
+    var realKey = dateKey(p);
+    if (realKey && realKey !== uploadDateKey(p)) dateText = formatShortDate(p);
+    else if (p.caption) dateText = String(p.caption).length > 24 ? String(p.caption).slice(0, 23) + '…' : String(p.caption);
+    else if (p.takenDate || p.createdAt) dateText = formatShortDate(p);
+    var date = dateText ? '<span class="hang-date" dir="auto">' + esc(dateText) + '</span>' : '';
     var title = p.caption ? ' title="' + esc(p.caption) + '"' : '';
     return '<button class="hang-card" type="button" data-action="open-hang" data-id="' + p.id + '" style="--i:' + idx + ';--tilt:' + HANG_TILTS[idx % HANG_TILTS.length] + '" aria-label="' + esc(t('clotheslineShot', { name: p.filename || '' })) + '"' + title + '>' +
       '<span class="hang-swing">' +
@@ -1963,9 +2023,12 @@
     var pinned = isMonthPinned(g.key);
     var editLabel = esc(t('editMonthLabel'));
     var pinLabel = esc(t(pinned ? 'unpinMonth' : 'pinMonth'));
-    return '<div class="month-head' + (pinned ? ' is-pinned' : '') + '" data-month="' + esc(g.key) + '">' +
-      '<h2 class="month-title">' + esc(g.label) + '</h2>' +
-      (custom ? '<span class="month-tag" title="' + esc(t('monthLabelTag')) + '"><svg class="ico"><use href="#i-tag"/></svg><span dir="auto">' + esc(custom) + '</span></span>' : '') +
+    // A custom label is the bold primary title; the calendar month stays as a subtle secondary note.
+    var titleHtml = custom
+      ? '<h2 class="month-title has-custom-label" dir="auto">' + esc(custom) + '</h2><span class="month-cal" dir="auto">' + esc(g.label) + '</span>'
+      : '<h2 class="month-title">' + esc(g.label) + '</h2>';
+    return '<div class="month-head' + (pinned ? ' is-pinned' : '') + (custom ? ' has-custom-label' : '') + '" data-month="' + esc(g.key) + '">' +
+      titleHtml +
       (pinned ? '<span class="month-pinned-pill"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>' : '') +
       '<button class="month-edit-btn" type="button" data-action="edit-month-label" data-month="' + esc(g.key) + '" title="' + editLabel + '" aria-label="' + editLabel + '"><svg class="ico"><use href="#i-tag"/></svg></button>' +
       '<button class="month-pin-btn' + (pinned ? ' active' : '') + '" type="button" data-action="toggle-month-pin" data-month="' + esc(g.key) + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' + pinLabel + '" aria-label="' + pinLabel + '"><svg class="ico"><use href="#i-pin"/></svg></button>' +
@@ -2444,7 +2507,7 @@
     var stage = $('#lb-stage');
     if (stage) stage.classList.remove('zoomed', 'dragging');
     var img = $('#lb-img');
-    if (img) { img.removeAttribute('src'); img.style.transform = ''; img.style.opacity = ''; }
+    if (img) { img.removeAttribute('src'); img.style.transform = ''; img.style.opacity = ''; img.style.setProperty('--rot', '0deg'); img.removeAttribute('data-rot'); }
     var doc = $('#lb-doc');
     if (doc) { doc.style.transform = ''; doc.style.opacity = ''; }
     var zoomBtn = $('#lb-zoom');
@@ -2502,6 +2565,47 @@
       });
   }
 
+  function applyLightboxRotation(p) {
+    var img = $('#lb-img');
+    if (!img || !p) return;
+    var r = photoRotation(p);
+    img.style.setProperty('--rot', r + 'deg');
+    if (r) img.setAttribute('data-rot', String(r)); else img.removeAttribute('data-rot');
+    var btn = $('#lb-rotate');
+    if (btn) {
+      btn.classList.toggle('active', r !== 0);
+      btn.disabled = !isImage(p);
+    }
+  }
+
+  async function rotateLightboxPhoto() {
+    var p = state.lightboxList[state.lightboxIndex];
+    if (!p || !isImage(p)) return;
+    var prev = photoRotation(p);
+    var next = (prev + 90) % 360;
+    var targets = [p];
+    var main = findPhoto(p.id);
+    if (main && main !== p) targets.push(main);
+    targets.forEach(function (t) { t.rotation = next; });
+    applyLightboxRotation(p); // animates the on-stage image (rotate transition 0.28s)
+    suppressCardAnim = true;
+    renderGallery();
+    suppressCardAnim = false;
+    try {
+      var res = await api('/api/photos/' + p.id, { method: 'PATCH', body: { rotation: next } });
+      if (res && res.photo) mergePhoto(res.photo);
+      return true;
+    } catch (err) {
+      targets.forEach(function (t) { t.rotation = prev; });
+      applyLightboxRotation(p);
+      suppressCardAnim = true;
+      renderGallery();
+      suppressCardAnim = false;
+      toast(err.message, 'err');
+      return false;
+    }
+  }
+
   function renderLightbox() {
     var p = state.lightboxList[state.lightboxIndex];
     if (!p) return;
@@ -2512,6 +2616,7 @@
     $('#lb-zoom').classList.remove('active');
     var image = isImage(p);
     img.style.display = image ? '' : 'none';
+    applyLightboxRotation(p);
     if (image) {
       var lbToken = (state._lbToken = (state._lbToken || 0) + 1);
       var isHeicLike = HEIC_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(p.filename || ''));
@@ -3163,9 +3268,9 @@
     if (!sel) return;
     var cur = selectedId == null || selectedId === '' ? '' : String(selectedId);
     var opts = '';
-    if (includeNone) opts += '<option value="">' + esc(noneLabel || t('noAlbum')) + '</option>';
+    if (includeNone) opts += '<option value="" dir="auto">' + esc(noneLabel || t('noAlbum')) + '</option>';
     state.albums.forEach(function (a) {
-      opts += '<option value="' + a.id + '"' + (String(a.id) === cur ? ' selected' : '') + '>' + esc((a.icon || '📁') + ' ' + albumName(a)) + '</option>';
+      opts += '<option value="' + a.id + '" dir="auto"' + (String(a.id) === cur ? ' selected' : '') + '>' + esc((a.icon || '📁') + ' ' + albumName(a)) + '</option>';
     });
     sel.innerHTML = opts;
     sel.value = cur;
@@ -3675,7 +3780,7 @@
     fd.append('meta', JSON.stringify([{
       width: dims ? dims.width : null,
       height: dims ? dims.height : null,
-      takenDate: dateFromTimestamp(file.lastModified)
+      takenDate: extractDateFromFilename(file.name) || dateFromTimestamp(file.lastModified)
     }]));
     try {
       var data = await xhrUpload('/api/photos/upload', fd, function (pct) {
@@ -4055,6 +4160,7 @@
       if (p) toggleFavorite(p.id);
     });
     $('#lb-zoom').addEventListener('click', toggleZoom);
+    $('#lb-rotate').addEventListener('click', function () { rotateLightboxPhoto(); });
     $('#lb-info-btn').addEventListener('click', function () { $('#lb-info').classList.toggle('open'); });
     $('#lb-info-close').addEventListener('click', function () { $('#lb-info').classList.remove('open'); });
     $('#lb-album').addEventListener('change', onLightboxAlbumChange);
@@ -4346,7 +4452,7 @@
   }
 
   // Expose a tiny debug handle (no secrets, read-only helpers)
-  window.MoriAlbum = { state: state, refreshStatus: refreshStatus };
+  window.MoriAlbum = { state: state, refreshStatus: refreshStatus, extractDateFromFilename: extractDateFromFilename, photoDate: photoDate, dateKey: dateKey };
 
   function boot() {
     if (!location.pathname.endsWith('.html') && location.pathname !== '/' && location.pathname !== '') {

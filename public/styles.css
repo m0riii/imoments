@@ -30,6 +30,7 @@
 }
 
 :root {
+  color-scheme: light;
   --bg-1: #e8f4fb;
   --bg-2: #dcedf9;
   --topbar-bg: linear-gradient(180deg, rgba(232, 244, 251, 0.97) 0%, rgba(236, 247, 253, 0.8) 58%, rgba(244, 250, 254, 0.52) 100%);
@@ -92,6 +93,7 @@
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --bg-1: #061411;
   --bg-2: #081b17;
   --topbar-bg: linear-gradient(180deg, rgba(6, 20, 17, 0.97) 0%, rgba(8, 27, 23, 0.84) 58%, rgba(8, 27, 23, 0.58) 100%);
@@ -379,6 +381,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
   background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236f8daa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 14px center; }
 html[dir="rtl"] .select { background-position: left 14px center; }
+.select { text-overflow: ellipsis; white-space: nowrap; }
+/* Native dropdown lists must stay readable on Windows Chromium in both themes: explicit option
+   colors beat the dark-green-on-dark-navy default that native <select> paints otherwise. */
+html[data-theme="dark"] select option, html[data-theme="dark"] select optgroup { background: #07221b; color: #e8fbf5; }
+html[data-theme="light"] select option, html[data-theme="light"] select optgroup { background: #f4faff; color: #0c2238; }
 .mini-label { display: block; font-size: 11.5px; font-weight: 650; color: var(--muted); margin: 12px 0 6px; letter-spacing: 0.02em; }
 .form-error { color: var(--danger); background: var(--danger-soft); border-radius: 12px; padding: 9px 13px; font-size: 13px; text-align: start; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
@@ -650,10 +657,29 @@ html[dir="rtl"] .side-scroll { padding: 2px 0 14px 2px; }
 .timeline-track { position: relative; width: max-content; min-width: 100%; }
 .timeline-cards { display: flex; align-items: flex-start; gap: 16px; width: max-content; min-width: 100%; padding: 4px 10px 0; transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .timeline-cards.is-switching { opacity: 0; transform: translateY(5px); }
+/* Soft translucent clothesline filament: multi-stop fade at both ends, blurred outer halo and a
+   calm slow specular sheen gliding along the wire (removed for prefers-reduced-motion). */
 .timeline-rail {
-  position: absolute; top: 16px; left: 40px; right: 40px; height: 2px; border-radius: 99px; opacity: 0.86;
-  background: linear-gradient(90deg, transparent 0%, var(--accent-soft-2) 5%, var(--accent) 18%, var(--accent-2) 50%, var(--accent) 82%, var(--accent-soft-2) 95%, transparent 100%);
-  box-shadow: 0 0 14px var(--accent-soft-2), 0 0 28px var(--accent-soft);
+  position: absolute; top: 16px; left: 34px; right: 34px; height: 2px; border-radius: 99px; opacity: 0.9;
+  background: linear-gradient(90deg, transparent 0%, var(--accent-soft) 7%, var(--accent-soft-2) 22%, var(--accent) 50%, var(--accent-soft-2) 78%, var(--accent-soft) 93%, transparent 100%);
+  box-shadow: 0 0 10px var(--accent-soft), 0 0 24px var(--accent-soft);
+}
+.timeline-rail::before {
+  content: ''; position: absolute; left: 3%; right: 3%; top: 50%; height: 14px; transform: translateY(-50%);
+  border-radius: 999px; pointer-events: none; z-index: 0; filter: blur(7px); opacity: 0.75;
+  background: linear-gradient(90deg, transparent 0%, var(--accent-soft) 18%, var(--accent-soft-2) 50%, var(--accent-soft) 82%, transparent 100%);
+}
+.timeline-rail::after {
+  content: ''; position: absolute; inset: -1px 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 70%, transparent 100%);
+  background-size: 34% 100%; background-repeat: no-repeat; background-position: -40% 0;
+  mix-blend-mode: screen; opacity: 0.7;
+  animation: railSheen 7.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+html[data-theme="light"] .timeline-rail::after { opacity: 0.55; }
+@keyframes railSheen {
+  0% { background-position: -40% 0; }
+  60%, 100% { background-position: 140% 0; }
 }
 .deck-item {
   position: relative; flex: 0 0 190px; width: 190px; display: flex; flex-direction: column; align-items: center;
@@ -676,10 +702,24 @@ html[dir="rtl"] .side-scroll { padding: 2px 0 14px 2px; }
 }
 .deck-node-wrap { position: relative; z-index: 2; width: 100%; height: 26px; display: flex; align-items: flex-start; justify-content: center; }
 .deck-node {
-  width: 13px; height: 13px; margin-top: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--accent-2) 32%, var(--accent) 74%);
-  box-shadow: 0 0 0 4px var(--glass-strong), 0 0 0 5px var(--accent-soft-2), 0 0 18px 3px var(--accent), 0 0 34px 4px var(--accent-soft-2);
+  position: relative; width: 13px; height: 13px; margin-top: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 15%, var(--accent-2) 42%, var(--accent) 80%);
+  box-shadow: 0 0 0 3px var(--glass-strong), 0 0 0 4px var(--accent-soft-2), 0 0 14px 2px var(--accent-soft), 0 0 28px 4px var(--accent-soft);
   transition: transform 0.35s cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 0.35s ease;
+}
+/* Soft glass halo around each pin bead with a gentle staggered breathing glow. */
+.deck-node::after, .hang-pin::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 50%; pointer-events: none; z-index: -1;
+  background: radial-gradient(circle, var(--accent-soft-2) 0%, var(--accent-soft) 40%, transparent 72%);
+  filter: blur(2.5px); opacity: 0.5; transform: scale(0.9);
+  animation: pinBreathe 5.2s ease-in-out infinite;
+}
+.deck-item:nth-child(3n+1) .deck-node::after { animation-delay: -0.9s; }
+.deck-item:nth-child(3n+2) .deck-node::after { animation-delay: -2.1s; animation-duration: 5.8s; }
+.deck-item:nth-child(4n) .deck-node::after { animation-delay: -3.4s; animation-duration: 4.7s; }
+@keyframes pinBreathe {
+  0%, 100% { opacity: 0.32; transform: scale(0.86); }
+  50% { opacity: 0.78; transform: scale(1.14); }
 }
 .deck-item.is-pinned .deck-node { width: 15px; height: 15px; margin-top: 9px; }
 .deck-item:focus-visible .deck-node {
@@ -790,11 +830,12 @@ html[data-theme="dark"] .deck-left, html[data-theme="dark"] .deck-right { filter
 .clothesline-panel.no-anim .hang-card, .clothesline-panel.no-anim { transition: none !important; }
 .hang-swing { position: relative; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 5px; }
 .hang-pin {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--accent-2) 34%, var(--accent) 76%);
-  box-shadow: 0 0 0 2px var(--glass-strong), 0 0 0 3px var(--accent-soft-2), 0 0 12px 2px var(--accent), 0 0 22px 3px var(--accent-soft-2);
+  position: relative; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 15%, var(--accent-2) 42%, var(--accent) 80%);
+  box-shadow: 0 0 0 2px var(--glass-strong), 0 0 0 3px var(--accent-soft-2), 0 0 10px 2px var(--accent-soft), 0 0 20px 3px var(--accent-soft);
   transition: transform 0.3s cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 0.3s ease;
 }
+.hang-card .hang-pin::after { inset: -6px; animation-delay: calc(var(--i, 0) * -0.62s); }
 .hang-stem {
   width: 2px; height: 15px; margin-top: -1px; border-radius: 2px;
   background: linear-gradient(180deg, var(--accent) 0%, var(--accent-soft-2) 55%, var(--glass-border) 100%);
@@ -843,6 +884,7 @@ html[data-theme="light"] .hang-frame { box-shadow: 0 16px 26px -16px rgba(2, 92,
   .hang-card, .hang-card .hang-swing { animation: none !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
   .clothesline-panel { transition-duration: 0.01ms !important; }
   .deck-tab-pill { transition-duration: 0.01ms !important; }
+  .timeline-rail::after, .deck-node::after, .hang-pin::after { animation: none !important; }
 }
 .timeline-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .deck-tabs { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--glass-border); flex: 0 0 auto; box-shadow: 0 6px 16px -12px var(--accent); }
@@ -860,16 +902,17 @@ html[data-theme="light"] .hang-frame { box-shadow: 0 16px 26px -16px rgba(2, 92,
 .album-deck-main { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); border-radius: 22px; }
 .album-deck-main:focus-visible { outline: 2px solid var(--accent-soft-2); outline-offset: 2px; }
 .album-deck-item.is-current .deck-front { box-shadow: 0 20px 34px -16px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--accent), 0 0 28px -4px var(--accent-soft-2); }
-.deck-emoji-badge {
-  position: absolute; z-index: 4; top: 13px; inset-inline-start: 13px; width: 30px; height: 30px; border-radius: 11px;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1;
-  background: var(--glass-strong); border: 1px solid var(--glass-border); box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.55);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-}
 .deck-empty { display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 25%, var(--accent-soft-2), transparent 72%), linear-gradient(150deg, var(--glass-strong), var(--accent-soft)); }
 .deck-empty-emoji { font-size: 46px; line-height: 1; filter: drop-shadow(0 8px 16px var(--accent-soft-2)); }
 .deck-month { max-width: 100%; }
 .deck-month-name { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+/* Album deck names are shown IN FULL (2-line wrap, ~12px/1.35, dir=auto) inside a slightly wider
+   label box instead of being clipped mid-word with an ellipsis. */
+.album-deck-item { flex: 0 0 204px; width: 204px; }
+.album-deck-item .deck-label { width: 100%; max-width: 100%; padding-inline: 2px; }
+.album-deck-item .deck-month { white-space: normal; font-size: 12px; line-height: 1.35; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.album-deck-item .deck-month-name { display: block; white-space: normal; overflow: visible; text-overflow: clip; }
+.deck-cal { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 650; color: var(--muted); letter-spacing: 0.01em; white-space: nowrap; }
 .album-deck-tools { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 3px; }
 .deck-tool-btn {
   width: 27px; height: 27px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
@@ -905,6 +948,9 @@ html[data-theme="dark"] .deck-tool-btn.active { background: var(--accent-soft-2)
 }
 .month-title { font-size: 20px; font-weight: 800; letter-spacing: -0.015em; margin: 0; }
 .month-section > .month-title { margin: 6px 2px 16px; }
+/* Custom month label: bold primary title with the calendar month as a subtle secondary note. */
+.month-title.has-custom-label { unicode-bidi: plaintext; }
+.month-cal { font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: 0.01em; white-space: nowrap; flex: 0 0 auto; }
 /* Month head: title + label pill + tag/pin buttons stay on ONE tidy inline row.
    The pill shrinks with an ellipsis instead of orphaning the pin button on the next line. */
 .month-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 2px 16px; min-height: 34px; }
@@ -1012,8 +1058,15 @@ html[data-theme="dark"] .card-media::before {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0;
   object-fit: cover; object-position: center 20%;
   background: linear-gradient(135deg, var(--accent-soft), var(--accent-soft-2));
-  opacity: 0; transition: transform 0.5s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.4s ease;
+  rotate: var(--rot, 0deg);
+  opacity: 0; transition: rotate 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.4s ease;
 }
+/* 90°/270° thumbnails: scale up so the rotated photo still fills the framed card cleanly (no gaps). */
+.card-media img[data-rot="90"], .card-media img[data-rot="270"] { scale: 1.34; }
+.deck-card img { rotate: var(--rot, 0deg); }
+.deck-card img[data-rot="90"], .deck-card img[data-rot="270"] { scale: 1.32; }
+.hang-photo img { rotate: var(--rot, 0deg); }
+.hang-photo img[data-rot="90"], .hang-photo img[data-rot="270"] { scale: 1.22; }
 .card-media.is-loaded img { opacity: 1; }
 .gallery.layout-grid .card-media { aspect-ratio: 4 / 5; min-height: 0; }
 .card:hover .card-media img { transform: scale(1.025); }
@@ -1149,6 +1202,17 @@ html[data-theme="light"] .lb-btn { background: rgba(255, 255, 255, 0.1); }
 .lb-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 26px 78px 56px; cursor: zoom-in; overscroll-behavior: contain; }
 .lb-stage img { max-width: 100%; max-height: calc(100vh - 150px); width: auto; height: auto; border-radius: 14px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); cursor: zoom-in; user-select: none; }
 .lb-stage img, .lb-doc { transition: transform 0.22s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.22s ease; }
+/* Lightbox Rotate 90°: the CSS `rotate` property is independent of the swipe `transform`, so
+   the smooth 0.28s turn composes cleanly with drag/swipe gestures. */
+.lb-stage img {
+  rotate: var(--rot, 0deg);
+  transition: rotate 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.22s ease;
+}
+.lb-stage img[data-rot="90"], .lb-stage img[data-rot="270"] {
+  max-width: min(100%, calc(100vh - 150px));
+  max-height: calc(100vw - 60px);
+}
+.lb-stage.zoomed img[data-rot="90"], .lb-stage.zoomed img[data-rot="270"] { max-width: none; max-height: none; }
 .lb-stage.dragging { cursor: grabbing; }
 .lb-stage.dragging img, .lb-stage.dragging .lb-doc { transition: none; }
 .lb-stage.zoomed { display: block; cursor: grab; text-align: center; touch-action: pan-x pan-y; }
@@ -1191,7 +1255,8 @@ html[data-theme="light"] .lb-btn { background: rgba(255, 255, 255, 0.1); }
 .lb-info-body .mini-label { color: var(--lb-muted); }
 .lb-info-body .input, .lb-info-body select, .lb-info-body textarea { background: rgba(255, 255, 255, 0.08); border-color: var(--lb-border); color: var(--lb-text); }
 .lb-info-body input::placeholder, .lb-info-body textarea::placeholder { color: rgba(255, 255, 255, 0.4); }
-.lb-info-body select option { color: #0b2a43; }
+html[data-theme="light"] .lb-info-body select option { background: #f4faff; color: #0c2238; }
+html[data-theme="dark"] .lb-info-body select option { background: #07221b; color: #e8fbf5; }
 .lb-meta { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); margin-bottom: 6px; }
 .lb-meta dt { color: var(--lb-muted); }
 .lb-meta dd { margin: 0; text-align: end; word-break: break-word; }
@@ -1206,10 +1271,13 @@ html[data-theme="light"] .lb-btn { background: rgba(255, 255, 255, 0.1); }
   flex: 1 1 auto; min-width: 0; height: 44px; padding: 8px 40px 8px 14px; border-radius: 14px;
   background-color: var(--glass-strong); color: var(--text); border: 1px solid var(--accent-soft-2); font-weight: 750; font-size: 13.5px;
   box-shadow: 0 8px 18px -14px var(--accent);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5;
 }
 html[dir="rtl"] .lb-move .album-move-select { padding: 8px 14px 8px 40px; }
 .lb-move .album-move-select:disabled { opacity: 0.6; }
-.lb-move .album-move-select option { color: #0b2a43; font-weight: 600; }
+html[data-theme="light"] .lb-move .album-move-select option { background: #f4faff; color: #0c2238; font-weight: 600; }
+html[data-theme="dark"] .lb-move .album-move-select option { background: #07221b; color: #e8fbf5; font-weight: 600; }
+html[data-theme="dark"] .lb-move .album-move-select { background-color: #07221b; color: #e8fbf5; }
 .lb-move-status { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--ok); background: var(--ok-soft); flex: 0 0 auto; }
 .lb-move-status .ico { width: 15px; height: 15px; }
 .lb-move-hint { font-size: 10.5px; line-height: 1.5; color: var(--lb-muted); }
@@ -1427,6 +1495,8 @@ html[dir="rtl"] .lb-move .album-move-select { padding: 8px 14px 8px 40px; }
   .hang-doc .ico { width: 18px; height: 18px; }
   .hang-date { font-size: 7.5px; margin-top: 3px; }
   .deck-item { flex: 0 0 116px; width: 116px; padding: 0 2px 4px; border-radius: 16px; scroll-snap-align: center; }
+  .album-deck-item { flex: 0 0 130px; width: 130px; }
+  .album-deck-item .deck-month { font-size: 10.5px; }
   .deck-node-wrap { height: 19px; }
   .deck-node {
     width: 9px; height: 9px; margin-top: 7px;
@@ -1450,7 +1520,6 @@ html[dir="rtl"] .lb-move .album-move-select { padding: 8px 14px 8px 40px; }
   .deck-tag .ico { width: 9px; height: 9px; }
   .deck-doc { font-size: 9px; gap: 3px; }
   .deck-doc .ico { width: 20px; height: 20px; }
-  .deck-emoji-badge { top: 8px; inset-inline-start: 8px; width: 22px; height: 22px; border-radius: 8px; font-size: 12px; }
   .deck-empty-emoji { font-size: 28px; }
   .deck-new-card .ico { width: 22px; height: 22px; }
   .album-deck-tools { gap: 3px; margin-top: 2px; }
@@ -1575,6 +1644,10 @@ html[dir="rtl"] .lb-move .album-move-select { padding: 8px 14px 8px 40px; }
   .lb-stage img {
     max-height: calc(100vh - 212px);
     max-height: calc(100dvh - 212px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .lb-stage img[data-rot="90"], .lb-stage img[data-rot="270"] {
+    max-width: min(100%, calc(100dvh - 212px));
+    max-height: calc(100vw - 24px);
   }
   .lb-nav { width: 40px; height: 40px; }
   .lb-prev { left: max(8px, env(safe-area-inset-left)); }

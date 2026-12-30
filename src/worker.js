@@ -52,6 +52,7 @@ const SCHEMA_STATEMENTS = [
     'caption TEXT, ' +
     'taken_date TEXT, ' +
     'media_group_id TEXT, ' +
+    'rotation INTEGER NOT NULL DEFAULT 0, ' +
     "created_at TEXT NOT NULL DEFAULT (datetime('now')), " +
     'FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE SET NULL)',
   'CREATE INDEX IF NOT EXISTS idx_photos_album ON photos(album_id)',
@@ -109,6 +110,49 @@ function nowIso() {
 
 function escapeLike(value) {
   return String(value).replace(/[\\%_]/g, function (m) { return '\\' + m; });
+}
+
+// Rotation is stored as one of 0 | 90 | 180 | 270. Accepts a number (or numeric string),
+// wraps it into 0..359 and snaps to the nearest 90° step. Returns null for anything bogus.
+function normalizeRotationInput(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && !value.trim()) return null;
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return null;
+  const wrapped = ((raw % 360) + 360) % 360;
+  return (Math.round(wrapped / 90) * 90) % 360;
+}
+
+function normalizeRotationStored(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return ((Math.round(n / 90) * 90) % 360 + 360) % 360;
+}
+
+// Real shoot date hidden in camera / phone filenames:
+//   2025_05_14_20_40_42_IMG_5187.HEIC -> 2025-05-14
+//   IMG_20240310_120000.jpg           -> 2024-03-10
+//   Screenshot 2025-05-14 at 10.20    -> 2025-05-14
+// Invalid dates (month 13, Feb 30, year out of range, plain IMG_1234.JPG) return null.
+function validYmd(year, month, day) {
+  const y = Number(year), m = Number(month), d = Number(day);
+  if (!(y >= 1995 && y <= new Date().getFullYear() + 1)) return null;
+  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return String(y) + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+
+function extractDateFromFilename(filename) {
+  const name = String(filename == null ? '' : filename).split(/[\\/]/).pop();
+  if (!name) return null;
+  let m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
+  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
+  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  m = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(?:[^0-9]|$)/.exec(name);
+  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  return null;
 }
 
 function sanitizeTags(input) {
@@ -244,6 +288,11 @@ async function initSchema(db) {
   try {
     await db.prepare('CREATE INDEX IF NOT EXISTS idx_photos_media_group ON photos(media_group_id)').run();
   } catch (e) { /* index is an optimization only */ }
+  // Lightbox rotate (0 | 90 | 180 | 270). Databases created before this column existed get it
+  // added here; "duplicate column name" on newer ones is expected (idempotent, no data loss).
+  try {
+    await db.prepare('ALTER TABLE photos ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0').run();
+  } catch (e) { /* column already exists */ }
   const row = await db.prepare('SELECT COUNT(*) AS n FROM albums').first();
   const count = row && typeof row.n === 'number' ? row.n : 0;
   if (count === 0) {
@@ -332,8 +381,8 @@ async function getPinnedMonths(db) {
 async function handleGetMonthMeta(request, env) {
   const db = env.DB;
   return json({
-    monthLabels: monthLabels,
-    pinnedMonths: pinnedMonths
+    monthLabels: await getMonthLabels(db),
+    pinnedMonths: await getPinnedMonths(db)
   });
 }
 
@@ -639,6 +688,7 @@ function mapPhoto(row) {
     isFavorite: !!row.is_favorite,
     caption: row.caption && row.caption.indexOf('__group__:') === 0 ? '' : (row.caption || ''),
     takenDate: row.taken_date || null,
+    rotation: normalizeRotationStored(row.rotation),
     createdAt: row.created_at
   };
 }
@@ -894,8 +944,8 @@ async function handleListAlbums(request, env) {
   const previews = {};
   try {
     const pv = await db.prepare(
-      'SELECT r.id, r.filename, r.mime_type, r.album_id FROM (' +
-        'SELECT p.id, p.filename, p.mime_type, p.album_id, ' +
+      'SELECT r.id, r.filename, r.mime_type, r.album_id, r.rotation FROM (' +
+        'SELECT p.id, p.filename, p.mime_type, p.album_id, p.rotation, ' +
         'ROW_NUMBER() OVER (PARTITION BY p.album_id ORDER BY COALESCE(p.taken_date, substr(p.created_at, 1, 10)) DESC, p.id DESC) AS rn ' +
         'FROM photos p WHERE p.album_id IS NOT NULL' +
       ') r WHERE r.rn <= 3 ORDER BY r.album_id ASC, r.rn ASC'
@@ -905,7 +955,7 @@ async function handleListAlbums(request, env) {
       const pr = list[i];
       const key = String(pr.album_id);
       if (!previews[key]) previews[key] = [];
-      previews[key].push({ id: pr.id, filename: pr.filename, mimeType: pr.mime_type || '' });
+      previews[key].push({ id: pr.id, filename: pr.filename, mimeType: pr.mime_type || '', rotation: normalizeRotationStored(pr.rotation) });
     }
   } catch (e) {
     // Preview photos are a progressive enhancement — album lists still work without them.
@@ -1321,6 +1371,12 @@ async function handleUpdatePhoto(request, env, id) {
     sets.push('filename = ?');
     params.push(fn);
   }
+  if (Object.prototype.hasOwnProperty.call(body, 'rotation')) {
+    const rot = normalizeRotationInput(body.rotation);
+    if (rot == null) throw new HttpError(400, 'Rotation must be one of 0, 90, 180 or 270.');
+    sets.push('rotation = ?');
+    params.push(rot);
+  }
   if (!sets.length) throw new HttpError(400, 'Nothing to update.');
   params.push(id);
   await db.prepare('UPDATE photos SET ' + sets.join(', ') + ' WHERE id = ?').bind(...params).run();
@@ -1376,6 +1432,7 @@ async function handleExport(request, env) {
       isFavorite: !!p.is_favorite,
       caption: p.caption || '',
       takenDate: p.taken_date || null,
+      rotation: normalizeRotationStored(p.rotation),
       createdAt: p.created_at
     };
   });
@@ -1461,21 +1518,22 @@ async function handleImport(request, env) {
       p.isFavorite || p.is_favorite ? 1 : 0,
       p.caption ? String(p.caption).slice(0, 1000) : null,
       p.takenDate || p.taken_date || null,
+      normalizeRotationStored(p.rotation != null ? p.rotation : p.rotation_deg),
       p.createdAt || p.created_at || nowIso()
     ];
     const upd = 'tg_file_id = excluded.tg_file_id, tg_thumb_file_id = excluded.tg_thumb_file_id, tg_message_id = excluded.tg_message_id, ' +
       'filename = excluded.filename, mime_type = excluded.mime_type, size_bytes = excluded.size_bytes, width = excluded.width, height = excluded.height, ' +
       'album_id = excluded.album_id, tags_json = excluded.tags_json, is_favorite = excluded.is_favorite, caption = excluded.caption, ' +
-      'taken_date = excluded.taken_date, created_at = excluded.created_at';
+      'taken_date = excluded.taken_date, rotation = excluded.rotation, created_at = excluded.created_at';
     if (id >= 0) {
       await db.prepare(
-        'INSERT INTO photos (id, tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ' + upd
+        'INSERT INTO photos (id, tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, rotation, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ' + upd
       ).bind(...[id].concat(values)).run();
     } else {
       await db.prepare(
-        'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, rotation, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(...values).run();
     }
     photosImported++;
@@ -1612,27 +1670,107 @@ async function findOrCreateAlbumByName(db, name) {
 // of them. Rows from older versions stored a '__group__:<id>' placeholder caption instead — both
 // are honoured so existing groups keep working.
 const LEGACY_GROUP_PREFIX = '__group__:';
+// Telegram splits big uploads into back-to-back groups; the caption often sits on only one of them.
+// Uncaptioned photos arriving within this gap of a captioned photo inherit its album + caption,
+// but the walk stops at the first photo that already has its own caption or album.
+const BURST_GAP_MS = 180 * 1000;
+const BURST_MAX_ROWS = 200;
 
 function legacyGroupCaption(groupId) {
   return LEGACY_GROUP_PREFIX + groupId;
 }
 
-async function findGroupAlbumId(db, groupId) {
-  const row = await db.prepare(
-    'SELECT album_id FROM photos WHERE album_id IS NOT NULL AND (media_group_id = ? OR caption = ?) LIMIT 1'
-  ).bind(groupId, legacyGroupCaption(groupId)).first();
-  return row && row.album_id != null ? row.album_id : null;
+function isMeaningfulCaption(caption) {
+  return !!(caption && String(caption).trim()) && String(caption).indexOf(LEGACY_GROUP_PREFIX) !== 0;
 }
 
-async function backfillGroupAlbum(db, groupId, albumId) {
+// Looks for a group sibling that already carries an album / real caption so a captionless
+// arrival (first or last in the group, or an edited message) can inherit it.
+async function findGroupCaptionAlbum(db, groupId, excludeId) {
+  if (!groupId) return null;
+  const rows = await db.prepare(
+    "SELECT id, album_id, caption FROM photos WHERE (media_group_id = ? OR caption = ?) AND id != ? ORDER BY " +
+    "CASE WHEN caption IS NOT NULL AND caption != '' AND caption NOT LIKE '__group__:%' THEN 0 ELSE 1 END, id ASC LIMIT 5"
+  ).bind(groupId, legacyGroupCaption(groupId), excludeId == null ? -1 : excludeId).all();
+  const list = rows.results || [];
+  for (let i = 0; i < list.length; i++) if (isMeaningfulCaption(list[i].caption) && list[i].album_id != null) return list[i];
+  for (let i = 0; i < list.length; i++) if (list[i].album_id != null) return list[i];
+  for (let i = 0; i < list.length; i++) if (isMeaningfulCaption(list[i].caption)) return list[i];
+  return null;
+}
+
+// (a) Same media_group_id propagation: the album + caption of one message flow to every sibling
+// that does not have its own caption/album. prevCaption lets an edited caption flow to the
+// copies that inherited the previous text, while a sibling with its own caption is never touched.
+async function propagateGroupAlbumCaption(db, groupId, albumId, caption, prevCaption, selfId) {
+  if (!groupId) return 0;
   const legacy = legacyGroupCaption(groupId);
-  await db.prepare(
-    'UPDATE photos SET album_id = ? WHERE (media_group_id = ? OR caption = ?) AND (album_id IS NULL OR album_id != ?)'
-  ).bind(albumId, groupId, legacy, albumId).run();
-  // Fold the old placeholder captions into media_group_id so nothing keeps the '__group__:' marker.
-  await db.prepare(
-    'UPDATE photos SET media_group_id = ?, caption = NULL WHERE caption = ?'
-  ).bind(groupId, legacy).run();
+  const rows = await db.prepare(
+    'SELECT id, caption, album_id, media_group_id FROM photos WHERE (media_group_id = ? OR caption = ?) AND id != ?'
+  ).bind(groupId, legacy, selfId == null ? -1 : selfId).all();
+  const list = rows.results || [];
+  let changed = 0;
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    const cap = r.caption == null ? '' : String(r.caption);
+    const legacyRow = cap === legacy;
+    const meaningful = isMeaningfulCaption(cap);
+    const inheritedCopy = meaningful && prevCaption != null && cap === prevCaption;
+    if (meaningful && !inheritedCopy) continue; // this photo has its own caption — never overwrite it
+    const sameAlbum = r.album_id == null || albumId == null || r.album_id === albumId;
+    if (!sameAlbum && !inheritedCopy) continue; // it already belongs to another album
+    const sets = [];
+    const params = [];
+    if (albumId != null && (r.album_id == null || inheritedCopy)) {
+      sets.push('album_id = ?');
+      params.push(albumId);
+    }
+    if (caption) {
+      sets.push('caption = ?');
+      params.push(String(caption).slice(0, 1000));
+    }
+    if (legacyRow || !r.media_group_id) {
+      sets.push('media_group_id = ?');
+      params.push(groupId);
+    }
+    if (!sets.length) continue;
+    params.push(r.id);
+    await db.prepare('UPDATE photos SET ' + sets.join(', ') + ' WHERE id = ?').bind(...params).run();
+    changed++;
+  }
+  return changed;
+}
+
+// (b) Consecutive burst propagation: Telegram cuts a >10-file upload into multiple groups, so the
+// caption of the last group must also reach the uncaptioned photos right before it. Walk backward
+// by tg_message_id while uploads are back-to-back (<= BURST_GAP_MS apart) and stop immediately at
+// any photo that already has a caption or album.
+async function propagateBurst(db, anchorId, albumId, caption) {
+  if (albumId == null && !isMeaningfulCaption(caption)) return 0;
+  const anchor = await db.prepare('SELECT id, tg_message_id, created_at FROM photos WHERE id = ?').bind(anchorId).first();
+  if (!anchor || anchor.tg_message_id == null) return 0;
+  let cursorMsg = anchor.tg_message_id;
+  let cursorTime = Date.parse(anchor.created_at || '') || 0;
+  if (!cursorTime) return 0;
+  const targets = [];
+  for (let step = 0; step < BURST_MAX_ROWS; step++) {
+    const prev = await db.prepare(
+      'SELECT id, tg_message_id, created_at, caption, album_id FROM photos WHERE tg_message_id IS NOT NULL AND tg_message_id < ? ORDER BY tg_message_id DESC LIMIT 1'
+    ).bind(cursorMsg).first();
+    if (!prev) break;
+    const prevTime = Date.parse(prev.created_at || '') || 0;
+    if (!prevTime || Math.abs(cursorTime - prevTime) > BURST_GAP_MS) break;
+    if (isMeaningfulCaption(prev.caption) || prev.album_id != null) break;
+    targets.push(prev.id);
+    cursorMsg = prev.tg_message_id;
+    cursorTime = prevTime;
+  }
+  const cleanCaption = caption ? String(caption).slice(0, 1000) : null;
+  for (let i = 0; i < targets.length; i++) {
+    await db.prepare('UPDATE photos SET album_id = COALESCE(album_id, ?), caption = ? WHERE id = ?')
+      .bind(albumId, cleanCaption, targets[i]).run();
+  }
+  return targets.length;
 }
 
 async function handleTelegramWebhook(request, env) {
@@ -1645,7 +1783,7 @@ async function handleTelegramWebhook(request, env) {
   }
   let update = null;
   try { update = await request.json(); } catch (e) { update = null; }
-  const post = update && (update.channel_post || update.edited_channel_post);
+  const post = update && (update.channel_post || update.edited_channel_post || update.message || update.edited_message);
   if (!post || !post.chat) return json({ ok: true });
   const channelId = await getSetting(db, 'channel_id');
   if (!channelId || String(post.chat.id) !== String(channelId)) return json({ ok: true });
@@ -1681,10 +1819,12 @@ async function handleTelegramWebhook(request, env) {
   const caption = String(post.caption || '').replace(/\s+/g, ' ').trim();
   const albumName = caption ? caption.replace(/^#+/, '').trim().slice(0, 60) : '';
   const groupId = post.media_group_id ? String(post.media_group_id) : null;
+  const cleanCaption = caption ? caption.slice(0, MAX_CAPTION_LEN) : null;
 
   // Already indexed? (site uploads land here too) — just apply album/caption.
-  const existing = await db.prepare('SELECT id, album_id FROM photos WHERE tg_message_id = ?').bind(post.message_id).first();
+  const existing = await db.prepare('SELECT id, album_id, caption FROM photos WHERE tg_message_id = ?').bind(post.message_id).first();
   if (existing) {
+    const prevCaption = existing.caption == null ? '' : String(existing.caption);
     if (groupId) {
       // Link the row to its media group so the rest of the group finds it.
       await db.prepare('UPDATE photos SET media_group_id = ? WHERE id = ?').bind(groupId, existing.id).run();
@@ -1693,33 +1833,55 @@ async function handleTelegramWebhook(request, env) {
       const albumId = await findOrCreateAlbumByName(db, albumName);
       if (albumId) {
         await db.prepare('UPDATE photos SET album_id = ?, caption = ? WHERE id = ?')
-          .bind(albumId, caption.slice(0, 1000), existing.id).run();
-        if (groupId) await backfillGroupAlbum(db, groupId, albumId);
+          .bind(albumId, cleanCaption, existing.id).run();
+        // Burst walk first: once the group siblings carry the caption they would stop the walk
+        // before it reaches the uncaptioned photos of an earlier, separate upload chunk.
+        await propagateBurst(db, existing.id, albumId, cleanCaption);
+        if (groupId) await propagateGroupAlbumCaption(db, groupId, albumId, cleanCaption, prevCaption, existing.id);
       }
     } else if (groupId) {
-      const siblingAlbumId = await findGroupAlbumId(db, groupId);
-      if (siblingAlbumId != null && siblingAlbumId !== existing.album_id) {
-        await db.prepare('UPDATE photos SET album_id = ? WHERE id = ?').bind(siblingAlbumId, existing.id).run();
+      const sib = await findGroupCaptionAlbum(db, groupId, existing.id);
+      if (sib) {
+        if (sib.album_id != null && sib.album_id !== existing.album_id) {
+          await db.prepare('UPDATE photos SET album_id = ? WHERE id = ?').bind(sib.album_id, existing.id).run();
+        }
+        if (isMeaningfulCaption(sib.caption) && !isMeaningfulCaption(prevCaption)) {
+          await db.prepare('UPDATE photos SET caption = ?, media_group_id = ? WHERE id = ?')
+            .bind(String(sib.caption).slice(0, 1000), groupId, existing.id).run();
+        }
       }
     }
     return json({ ok: true });
   }
 
   let albumId = null;
+  let inheritedCaption = null;
   if (albumName) {
     albumId = await findOrCreateAlbumByName(db, albumName);
   } else if (groupId) {
     // The caption may arrive on another message of the same album group (before or after this one).
-    albumId = await findGroupAlbumId(db, groupId);
+    const sib = await findGroupCaptionAlbum(db, groupId, null);
+    if (sib) {
+      if (sib.album_id != null) albumId = sib.album_id;
+      if (isMeaningfulCaption(sib.caption)) inheritedCaption = String(sib.caption).slice(0, 1000);
+    }
   }
-  const takenDate = post.date ? new Date(post.date * 1000).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const storedCaption = caption ? caption.slice(0, 1000) : null;
-  await db.prepare(
+  // Prefer the real shoot date hidden in the filename (2025_05_14_... -> 2025-05-14); fall back to
+  // the Telegram message date (upload day).
+  const unixDate = post.date ? new Date(post.date * 1000).toISOString().slice(0, 10) : null;
+  const takenDate = extractDateFromFilename(filename) || unixDate || new Date().toISOString().slice(0, 10);
+  const storedCaption = cleanCaption || inheritedCaption;
+  const ins = await db.prepare(
     'INSERT INTO photos (tg_file_id, tg_thumb_file_id, tg_message_id, filename, mime_type, size_bytes, width, height, album_id, tags_json, is_favorite, caption, taken_date, created_at, media_group_id) ' +
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?, ?, ?)"
   ).bind(fileId, thumbId, post.message_id, filename, mime, size, width, height, albumId, storedCaption, takenDate, nowIso(), groupId).run();
-  if (groupId && albumId != null) {
-    await backfillGroupAlbum(db, groupId, albumId);
+  const newId = ins && ins.meta && ins.meta.last_row_id ? ins.meta.last_row_id : null;
+  if (newId && cleanCaption) {
+    // Burst walk first (while earlier chunk rows still lack a caption), then the same-group backfill.
+    await propagateBurst(db, newId, albumId, cleanCaption);
+  }
+  if (newId && groupId && (albumId != null || cleanCaption)) {
+    await propagateGroupAlbumCaption(db, groupId, albumId, cleanCaption, null, newId);
   }
   return json({ ok: true });
 }
@@ -1777,7 +1939,7 @@ async function routeApi(request, env) {
   return json({ error: 'Not found' }, { status: 404 });
 }
 
-export { handlePhotoFile };
+export { handlePhotoFile, extractDateFromFilename, normalizeRotationInput };
 
 export default {
   async fetch(request, env) {
