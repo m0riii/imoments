@@ -178,7 +178,7 @@
       deckTabAlbums: 'Albums',
       deckTabsLabel: 'Timeline and album decks',
       albumsDeckKicker: 'ALBUM DECKS',
-      albumsDeckHint: 'Tap a deck to open its album · 📌 pins it to the front',
+      albumsDeckHint: 'Tap a deck to unfold its photos on the line · 📌 pins it to the front',
       albumDeckOpen: 'Open album {name}',
       pinAlbum: 'Pin album',
       unpinAlbum: 'Unpin album',
@@ -193,8 +193,15 @@
       navSearch: 'Search',
       navSettings: 'Settings',
       timelineKicker: 'PINNED TIMELINE',
-      timelineHint: 'Tap a deck to jump to its month',
+      timelineHint: 'Tap a deck to unfold its photos on the line',
       deckJump: 'Jump to {month}',
+      clotheslineJump: 'Jump to {month} ↓',
+      clotheslineOpenAlbum: 'Open album ↗',
+      clotheslineClose: 'Close',
+      clotheslineMonthLabel: 'Photos from {month}',
+      clotheslineAlbumLabel: 'Photos in {name}',
+      clotheslineShot: 'Open {name}',
+      lbPreparing: 'Preparing full quality…',
       editMonthLabel: 'Name this month',
       monthLabelPlaceholder: 'Name this month (e.g. Birthday)',
       monthLabelTag: 'Month label',
@@ -374,7 +381,7 @@
       deckTabAlbums: 'آلبوم‌ها',
       deckTabsLabel: 'خط زمانی و دسته‌های آلبوم',
       albumsDeckKicker: 'دسته‌های آلبوم',
-      albumsDeckHint: 'روی هر دسته بزن تا آلبومش باز شود · 📌 به اول می‌چسباندش',
+      albumsDeckHint: 'روی هر دسته بزن تا عکس‌هاش روی بند رخت باز شه · 📌 به اول می‌چسباندش',
       albumDeckOpen: 'باز کردن آلبوم {name}',
       pinAlbum: 'سنجاق کردن آلبوم',
       unpinAlbum: 'برداشتن سنجاق آلبوم',
@@ -389,8 +396,15 @@
       navSearch: 'جستجو',
       navSettings: 'تنظیمات',
       timelineKicker: 'خط زمانی سنجاق‌شده',
-      timelineHint: 'روی هر دسته بزن تا به همان ماه برود',
+      timelineHint: 'روی هر دسته بزن تا عکس‌هاش روی بند رخت باز شه',
       deckJump: 'رفتن به {month}',
+      clotheslineJump: 'رفتن به {month} ↓',
+      clotheslineOpenAlbum: 'باز کردن آلبوم ↗',
+      clotheslineClose: 'بستن',
+      clotheslineMonthLabel: 'عکس‌های {month}',
+      clotheslineAlbumLabel: 'عکس‌های «{name}»',
+      clotheslineShot: 'باز کردن {name}',
+      lbPreparing: 'در حال آماده‌سازی کیفیت کامل…',
       editMonthLabel: 'نام‌گذاری این ماه',
       monthLabelPlaceholder: 'اسم این ماه (مثلاً تولد)',
       monthLabelTag: 'برچسب ماه',
@@ -439,6 +453,8 @@
     pinnedMonths: [],
     pinnedAlbums: [],
     deckTab: 'months',
+    expandedDeck: null,
+    _lbConverting: false,
     loading: false,
     reqSeq: 0,
     view: 'all',
@@ -1605,9 +1621,9 @@
     var pinLabel = t(pinned ? 'unpinAlbum' : 'pinAlbum');
     var aria = t('albumDeckOpen', { name: name }) + ' · ' + countText;
     var badge = picks.length ? '<span class="deck-emoji-badge" aria-hidden="true">' + esc(emoji) + '</span>' : '';
-    return '<div class="deck-item album-deck-item' + (pinned ? ' is-pinned' : '') + (isCurrent ? ' is-current' : '') + '" data-album-deck="' + a.id + '">' +
+    return '<div class="deck-item album-deck-item' + (pinned ? ' is-pinned' : '') + (isCurrent ? ' is-current' : '') + '" data-album-deck="' + a.id + '" data-deck-key="a:' + a.id + '" data-deck-label="' + esc(name) + '">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
-      '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
+      '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
         '<span class="deck-stack has-' + (picks.length || 1) + '">' + badge + stack + '</span>' +
         '<span class="deck-label">' +
           '<span class="deck-month"><span class="deck-month-name" dir="auto">' + esc(name) + '</span></span>' +
@@ -1625,6 +1641,12 @@
 
   function albumDeckTabHtml() {
     var ordered = albumsForDeck();
+    ordered.forEach(function (a) {
+      var pool = state.photos.filter(function (p) { return p.albumId === a.id; });
+      if (!pool.length) pool = (a.previews || []).slice();
+      var imgs = pool.filter(isImage);
+      deckFanCache['a:' + a.id] = (imgs.length ? imgs : pool).slice(0, 8);
+    });
     var cards = ordered.map(albumDeckHtml).join('');
     cards += '<div class="deck-item deck-new-item">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
@@ -1637,6 +1659,7 @@
   }
 
   function timelineDeckHtml(groups) {
+    deckFanCache = {};
     var monthCards = '';
     groups.forEach(function (g) {
       if (!g || !g.key || g.isDay) return;
@@ -1644,6 +1667,7 @@
       var images = g.photos.filter(isImage);
       var picks = (safe.length ? safe : (images.length ? images : g.photos)).slice(0, 3);
       if (!picks.length) return;
+      deckFanCache['m:' + g.key] = images.slice(0, 8);
       var pinned = isMonthPinned(g.key);
       var custom = monthLabelFor(g.key);
       var countText = g.photos.length === 1 ? t('photoCountOne') : t('photoCount', { n: fmtNum(g.photos.length) });
@@ -1662,7 +1686,7 @@
         tagHtml = '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>';
       }
       var aria = t('deckJump', { month: g.label }) + ' · ' + countText;
-      monthCards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
+      monthCards += '<button class="deck-item' + (pinned ? ' is-pinned' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" data-deck-key="m:' + esc(g.key) + '" data-deck-label="' + esc(g.label) + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: g.label })) + '">' +
         '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
         '<span class="deck-stack has-' + picks.length + '">' + stack + '</span>' +
         '<span class="deck-label">' +
@@ -1672,14 +1696,17 @@
       '</button>';
     });
     var hasMonths = !!monthCards;
+    var albumCards = albumDeckTabHtml();
     var tab = state.deckTab === 'albums' ? 'albums' : 'months';
     if (tab === 'months' && !hasMonths) tab = 'albums';
     var isAlbums = tab === 'albums';
-    var cards = isAlbums ? albumDeckTabHtml() : monthCards;
+    var cards = isAlbums ? albumCards : monthCards;
     if (!cards) return '';
+    deckCache = { monthCards: monthCards, albumCards: albumCards, hasMonths: hasMonths };
     var kicker = isAlbums ? t('albumsDeckKicker') : t('timelineKicker');
     var hint = isAlbums ? t('albumsDeckHint') : t('timelineHint');
     var tabsHtml = '<div class="deck-tabs" role="tablist" aria-label="' + esc(t('deckTabsLabel')) + '">' +
+      '<span class="deck-tab-pill" aria-hidden="true"></span>' +
       '<button class="deck-tab' + (!isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (!isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="months">' + esc(t('deckTabMonths')) + '</button>' +
       '<button class="deck-tab' + (isAlbums ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (isAlbums ? 'true' : 'false') + '" data-action="deck-tab" data-tab="albums">' + esc(t('deckTabAlbums')) + '<span class="deck-tab-count">' + esc(fmtNum(albumsForDeck().length)) + '</span></button>' +
     '</div>';
@@ -1688,8 +1715,233 @@
         '<div class="timeline-head-main"><span class="timeline-kicker">' + esc(kicker) + '</span><span class="timeline-hint">' + esc(hint) + '</span></div>' +
         tabsHtml +
       '</div>' +
-      '<div class="timeline-scroll"><div class="timeline-track"><span class="timeline-rail" aria-hidden="true"></span>' + cards + '</div></div>' +
+      '<div class="timeline-scroll"><div class="timeline-track"><span class="timeline-rail" aria-hidden="true"></span>' +
+        '<div class="timeline-cards" data-deck-cards>' + cards + '</div>' +
+      '</div></div>' +
     '</section>';
+  }
+
+  // -------------------------------------------------------------------------
+  // Clothesline fan-out: clicking a timeline deck unfolds its photos along the wire
+  // -------------------------------------------------------------------------
+  var deckFanCache = {};       // 'm:2026-12' | 'a:1' -> array of photos (max 8)
+  var deckCache = null;        // { monthCards, albumCards, hasMonths } for in-place tab swapping
+  var deckTabSwapTimer = null;
+  var clotheslineEls = { panel: null, deck: null, openTimer: null, closeTimer: null };
+  var HANG_TILTS = ['-3deg', '2.5deg', '-2deg', '2.8deg', '-2.6deg', '2.2deg', '-3.2deg', '2.4deg'];
+
+  function hangCardHtml(p, idx) {
+    var image = isImage(p);
+    var media;
+    if (image) {
+      media = '<span class="hang-photo">' +
+        '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false">' +
+        '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>' +
+      '</span>';
+    } else {
+      media = '<span class="hang-photo hang-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
+    }
+    var date = '';
+    if (p.takenDate || p.createdAt) date = '<span class="hang-date" dir="auto">' + esc(formatShortDate(p)) + '</span>';
+    var title = p.caption ? ' title="' + esc(p.caption) + '"' : '';
+    return '<button class="hang-card" type="button" data-action="open-hang" data-id="' + p.id + '" style="--i:' + idx + ';--tilt:' + HANG_TILTS[idx % HANG_TILTS.length] + '" aria-label="' + esc(t('clotheslineShot', { name: p.filename || '' })) + '"' + title + '>' +
+      '<span class="hang-swing">' +
+        '<span class="hang-pin" aria-hidden="true"></span>' +
+        '<span class="hang-stem" aria-hidden="true"></span>' +
+        '<span class="hang-frame">' + media + date + '</span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  function clotheslinePanelHtml(key, kind, photos, deckEl) {
+    var label = deckEl.getAttribute('data-deck-label') || '';
+    var aria = kind === 'month' ? t('clotheslineMonthLabel', { month: label }) : t('clotheslineAlbumLabel', { name: label });
+    var cards = photos.map(hangCardHtml).join('');
+    var tools;
+    if (kind === 'month') {
+      var shortLabel = label.length > 18 ? label.slice(0, 17) + '…' : label;
+      tools = '<button class="clothesline-pill" type="button" data-action="jump-month" data-month="' + esc(deckEl.getAttribute('data-month') || '') + '">' +
+        esc(t('clotheslineJump', { month: shortLabel })) + '</button>';
+    } else {
+      tools = '<button class="clothesline-pill" type="button" data-action="open-album-now" data-album="' + esc(deckEl.getAttribute('data-album-deck') || '') + '">' +
+        esc(t('clotheslineOpenAlbum')) + '</button>';
+    }
+    tools += '<button class="clothesline-pill ghost" type="button" data-action="close-clothesline">× ' + esc(t('clotheslineClose')) + '</button>';
+    return '<div class="clothesline-panel" data-clothesline="' + esc(key) + '" role="group" aria-label="' + esc(aria) + '">' +
+      '<div class="clothesline-cards">' + cards + '</div>' +
+      '<div class="clothesline-foot">' + tools + '</div>' +
+    '</div>';
+  }
+
+  function deckTriggerEl(deckEl) {
+    if (!deckEl) return null;
+    if (deckEl.tagName === 'BUTTON') return deckEl;
+    return deckEl.querySelector('.album-deck-main') || deckEl;
+  }
+
+  function resetClotheslineState() {
+    clearTimeout(clotheslineEls.openTimer);
+    clearTimeout(clotheslineEls.closeTimer);
+    clotheslineEls.openTimer = null;
+    clotheslineEls.closeTimer = null;
+    clotheslineEls.panel = null;
+    clotheslineEls.deck = null;
+    state.expandedDeck = null;
+  }
+
+  function closeClothesline(instant) {
+    var panel = clotheslineEls.panel;
+    var deck = clotheslineEls.deck;
+    clearTimeout(clotheslineEls.openTimer);
+    clearTimeout(clotheslineEls.closeTimer);
+    if (deck) {
+      deck.classList.remove('is-expanded');
+      var trig = deckTriggerEl(deck);
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+    }
+    clotheslineEls.panel = null;
+    clotheslineEls.deck = null;
+    state.expandedDeck = null;
+    if (!panel) return;
+    if (instant) { if (panel.parentNode) panel.parentNode.removeChild(panel); return; }
+    panel.classList.add('is-closing');
+    panel.style.width = panel.offsetWidth + 'px';
+    void panel.offsetWidth;
+    panel.classList.remove('is-open');
+    panel.style.width = '0px';
+    clotheslineEls.closeTimer = setTimeout(function () {
+      if (panel.parentNode) panel.parentNode.removeChild(panel);
+    }, 640);
+  }
+
+  function revealClothesline(panel, deckEl, panelWidth) {
+    var scroller = panel.closest ? panel.closest('.timeline-scroll') : null;
+    if (!scroller) return;
+    var viewL = scroller.scrollLeft;
+    var viewR = viewL + scroller.clientWidth;
+    var pL = panel.offsetLeft;
+    if (pL >= viewL - 1 && pL + panelWidth <= viewR - 2) return;
+    var max = scroller.scrollWidth - scroller.clientWidth;
+    var target = Math.max(0, Math.min(deckEl.offsetLeft - 8, max));
+    try { scroller.scrollTo({ left: target, behavior: 'smooth' }); } catch (e) { scroller.scrollLeft = target; }
+  }
+
+  function openClothesline(deckEl, instant) {
+    if (!deckEl) return;
+    var key = deckEl.getAttribute('data-deck-key');
+    var photos = key ? deckFanCache[key] : null;
+    if (!key || !photos || !photos.length) return;
+    var track = deckEl.parentNode;
+    if (!track) return;
+    if (clotheslineEls.panel) closeClothesline(true);
+    clearTimeout(clotheslineEls.closeTimer);
+    // Drop any panel that is still mid-fold so the track never holds two clotheslines.
+    var stale = track.querySelectorAll('.clothesline-panel');
+    for (var s = 0; s < stale.length; s++) stale[s].parentNode.removeChild(stale[s]);
+    var kind = key.charAt(0) === 'a' ? 'album' : 'month';
+    var wrap = document.createElement('div');
+    wrap.innerHTML = clotheslinePanelHtml(key, kind, photos, deckEl);
+    var panel = wrap.firstChild;
+    if (deckEl.nextSibling) track.insertBefore(panel, deckEl.nextSibling); else track.appendChild(panel);
+    clotheslineEls.panel = panel;
+    clotheslineEls.deck = deckEl;
+    state.expandedDeck = key;
+    deckEl.classList.add('is-expanded');
+    var trig = deckTriggerEl(deckEl);
+    if (trig) trig.setAttribute('aria-expanded', 'true');
+
+    // Measure the natural drawer width, then shoot each card out of the deck toward its peg.
+    panel.style.width = 'max-content';
+    var natural = panel.offsetWidth;
+    var deckCxRel = (deckEl.offsetLeft + deckEl.offsetWidth / 2) - panel.offsetLeft;
+    var cards = panel.querySelectorAll('.hang-card');
+    for (var i = 0; i < cards.length; i++) {
+      var cx = cards[i].offsetLeft + cards[i].offsetWidth / 2;
+      cards[i].style.setProperty('--from-x', Math.round(deckCxRel - cx) + 'px');
+    }
+    if (instant) {
+      panel.classList.add('is-open', 'no-anim');
+      panel.style.width = '';
+      void panel.offsetWidth;
+      panel.classList.remove('no-anim');
+      revealClothesline(panel, deckEl, natural);
+      return;
+    }
+    panel.style.width = '0px';
+    void panel.offsetWidth;
+    clotheslineEls.openTimer = setTimeout(function () {
+      panel.classList.add('is-open');
+      panel.style.width = natural + 'px';
+      revealClothesline(panel, deckEl, natural);
+      clotheslineEls.openTimer = setTimeout(function () {
+        if (panel.parentNode && panel.classList.contains('is-open')) panel.style.width = '';
+      }, 640);
+    }, 24);
+  }
+
+  function toggleClothesline(deckEl) {
+    if (!deckEl) return;
+    var key = deckEl.getAttribute('data-deck-key');
+    if (key && state.expandedDeck === key && clotheslineEls.panel) { closeClothesline(); return; }
+    openClothesline(deckEl);
+  }
+
+  function restoreExpandedDeck() {
+    if (!state.expandedDeck) return;
+    var deck = document.querySelector('#gallery .deck-item[data-deck-key="' + state.expandedDeck + '"]');
+    if (deck && deckFanCache[state.expandedDeck] && deckFanCache[state.expandedDeck].length) openClothesline(deck, true);
+    else state.expandedDeck = null;
+  }
+
+  // Smooth spring sliding pill behind the active Months / Albums tab.
+  function positionDeckTabPill(scope) {
+    var section = scope && scope.querySelector ? scope : document.querySelector('#gallery .timeline-deck');
+    if (!section) return;
+    var tabs = section.querySelector('.deck-tabs');
+    var pill = tabs ? tabs.querySelector('.deck-tab-pill') : null;
+    var active = tabs ? tabs.querySelector('.deck-tab.active') : null;
+    if (!tabs || !pill || !active) return;
+    var tabsRect = tabs.getBoundingClientRect();
+    var actRect = active.getBoundingClientRect();
+    var borderL = parseFloat(getComputedStyle(tabs).borderLeftWidth) || 0;
+    pill.style.width = actRect.width + 'px';
+    pill.style.transform = 'translateX(' + (actRect.left - tabsRect.left - borderL) + 'px)';
+  }
+
+  function switchDeckTab(tab) {
+    tab = tab === 'albums' ? 'albums' : 'months';
+    var section = document.querySelector('#gallery .timeline-deck');
+    var cardsEl = section ? section.querySelector('.timeline-cards') : null;
+    if (!section || !cardsEl || !deckCache) { state.deckTab = tab; renderGallery(); return; }
+    var curActive = section.querySelector('.deck-tab.active');
+    var curTab = curActive ? curActive.getAttribute('data-tab') : '';
+    var html = tab === 'albums' ? deckCache.albumCards : deckCache.monthCards;
+    state.deckTab = tab;
+    if (curTab === tab || !html) return;
+    closeClothesline(true);
+    var isAlbums = tab === 'albums';
+    section.classList.toggle('is-albums-tab', isAlbums);
+    var tabBtns = section.querySelectorAll('.deck-tab');
+    for (var i = 0; i < tabBtns.length; i++) {
+      var on = tabBtns[i].getAttribute('data-tab') === tab;
+      tabBtns[i].classList.toggle('active', on);
+      tabBtns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    positionDeckTabPill(section);
+    var kickerEl = section.querySelector('.timeline-kicker');
+    var hintEl = section.querySelector('.timeline-hint');
+    if (kickerEl) kickerEl.textContent = isAlbums ? t('albumsDeckKicker') : t('timelineKicker');
+    if (hintEl) hintEl.textContent = isAlbums ? t('albumsDeckHint') : t('timelineHint');
+    cardsEl.classList.add('is-switching');
+    clearTimeout(deckTabSwapTimer);
+    deckTabSwapTimer = setTimeout(function () {
+      if (!cardsEl.parentNode) return;
+      cardsEl.innerHTML = html;
+      markLoadedMedia(cardsEl);
+      void cardsEl.offsetWidth;
+      cardsEl.classList.remove('is-switching');
+      positionDeckTabPill(section);
+    }, 150);
   }
 
   function scrollToMonth(month) {
@@ -2020,6 +2272,8 @@
     });
     gallery.innerHTML = out;
     markLoadedMedia(gallery);
+    positionDeckTabPill(gallery);
+    if (monthly && out) restoreExpandedDeck(); else resetClotheslineState();
     var more = $('#load-more');
     if (more) more.hidden = !(state.photos.length < state.total);
   }
@@ -2042,6 +2296,13 @@
         img.closest('.deck-card').classList.add('is-loaded');
       } else if (img.complete && img.naturalWidth === 0 && img.closest) {
         img.closest('.deck-card').classList.add('is-error', 'is-broken');
+      }
+    });
+    $$('.hang-card img', root).forEach(function (img) {
+      if (img.complete && img.naturalWidth > 0 && img.closest) {
+        img.closest('.hang-card').classList.add('is-loaded');
+      } else if (img.complete && img.naturalWidth === 0 && img.closest) {
+        img.closest('.hang-card').classList.add('is-error');
       }
     });
   }
@@ -2175,6 +2436,8 @@
   function closeLightbox() {
     var lb = $('#lightbox');
     if (!lb || lb.hidden) return;
+    state._lbToken = (state._lbToken || 0) + 1;
+    setLightboxConverting(false);
     lb.hidden = true;
     $('#lb-info').classList.remove('open');
     document.body.classList.remove('no-scroll');
@@ -2199,6 +2462,46 @@
     return rows;
   }
 
+  function setLightboxConverting(on) {
+    state._lbConverting = !!on;
+    var pill = document.getElementById('lb-loading');
+    if (pill) pill.hidden = !on;
+    var stage = $('#lb-stage');
+    if (stage) stage.classList.toggle('is-converting', !!on);
+  }
+
+  // Chrome/Windows cannot paint HEIC/HEIF/TIFF inside an <img>. Decode the original in the
+  // background (heic-to / UTIF) and swap the decoded JPEG blob in once it is ready — the
+  // lightbox keeps showing the cached JPEG thumbnail (thumb=4) in the meantime, so no broken
+  // image icon and no false "Could not load this image." toast ever flash.
+  function convertLightboxImage(p, lbToken) {
+    var isHeicLike = HEIC_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(p.filename || ''));
+    var rawUrl = '/api/photos/' + p.id + '/file';
+    fetch(rawUrl, { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (blob) { return isHeicLike ? decodeHeicWithLibrary(blob) : decodeTiffWithLibrary(blob); })
+      .then(function (res) {
+        if (!res || !res.blob) throw new Error('Decode failed');
+        var objUrl = URL.createObjectURL(res.blob);
+        state._lbPreviewCache[p.id] = objUrl;
+        if (state._lbToken !== lbToken) return;
+        setLightboxConverting(false);
+        var img = $('#lb-img');
+        if (img) {
+          img.src = objUrl;
+          img.alt = p.filename;
+          img.style.opacity = '';
+        }
+      })
+      .catch(function () {
+        if (state._lbToken !== lbToken) return;
+        setLightboxConverting(false);
+        var img = $('#lb-img');
+        if (img) img.style.opacity = '';
+        toast(t('imageLoadError'), 'err');
+      });
+  }
+
   function renderLightbox() {
     var p = state.lightboxList[state.lightboxIndex];
     if (!p) return;
@@ -2213,38 +2516,29 @@
       var lbToken = (state._lbToken = (state._lbToken || 0) + 1);
       var isHeicLike = HEIC_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(p.filename || ''));
       var isTiffLike = TIFF_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.tiff?$/i.test(String(p.filename || ''));
+      var needsConvert = isHeicLike || isTiffLike;
       state._lbPreviewCache = state._lbPreviewCache || {};
       img.onerror = null;
       img.onload = function () { img.style.opacity = ''; };
       if (state._lbPreviewCache[p.id]) {
+        setLightboxConverting(false);
         img.src = state._lbPreviewCache[p.id];
         img.alt = p.filename;
+      } else if (needsConvert) {
+        // Never point src at the raw HEIC/TIFF: Chrome fires an immediate error (broken icon +
+        // false toast). Show the already-cached JPEG thumbnail as a smooth placeholder while
+        // the full-resolution decode runs in the background.
+        setLightboxConverting(true);
+        img.alt = '';
+        img.src = '/api/photos/' + p.id + '/file?' + THUMB_QS;
+        convertLightboxImage(p, lbToken);
       } else {
-        img.onerror = function () {
-          if (state._lbToken !== lbToken) return;
-          if (!isHeicLike && !isTiffLike) return;
-          img.onerror = null;
-          img.style.opacity = '0.35';
-          var rawUrl = '/api/photos/' + p.id + '/file';
-          fetch(rawUrl, { credentials: 'same-origin' })
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-            .then(function (blob) { return isHeicLike ? decodeHeicWithLibrary(blob) : decodeTiffWithLibrary(blob); })
-            .then(function (res) {
-              if (!res || !res.blob) throw new Error('Decode failed');
-              var objUrl = URL.createObjectURL(res.blob);
-              state._lbPreviewCache[p.id] = objUrl;
-              if (state._lbToken === lbToken) {
-                img.src = objUrl;
-                img.style.opacity = '';
-              }
-            })
-            .catch(function () {
-              if (state._lbToken === lbToken) img.style.opacity = '';
-            });
-        };
+        setLightboxConverting(false);
         img.src = '/api/photos/' + p.id + '/file';
         img.alt = p.filename;
       }
+    } else {
+      setLightboxConverting(false);
     }
     var docPanel = $('#lb-doc');
     if (!docPanel) {
@@ -3616,6 +3910,8 @@
       if (!img || img.tagName !== 'IMG') return;
       var deckCard = img.closest ? img.closest('.deck-card') : null;
       if (deckCard) { deckCard.classList.add('is-loaded'); return; }
+      var hangCard = img.closest ? img.closest('.hang-card') : null;
+      if (hangCard) { hangCard.classList.add('is-loaded'); return; }
       markMediaLoaded(img);
       queueDhash(img);
     }, true);
@@ -3624,6 +3920,8 @@
       if (!img || img.tagName !== 'IMG') return;
       var deckCard = img.closest ? img.closest('.deck-card') : null;
       if (deckCard) { deckCard.classList.add('is-error', 'is-broken'); return; }
+      var hangCard = img.closest ? img.closest('.hang-card') : null;
+      if (hangCard) { hangCard.classList.add('is-error'); return; }
       var card = img.closest ? img.closest('.card') : null;
       if (!card) return;
       var id = card.getAttribute('data-id');
@@ -3671,16 +3969,35 @@
       } else if (action === 'scroll-month') {
         e.preventDefault();
         e.stopPropagation();
-        scrollToMonth(el.getAttribute('data-month'));
+        toggleClothesline(el.closest('.deck-item'));
+      } else if (action === 'jump-month') {
+        e.preventDefault();
+        e.stopPropagation();
+        var jumpMonth = el.getAttribute('data-month');
+        closeClothesline();
+        scrollToMonth(jumpMonth);
+      } else if (action === 'open-hang') {
+        e.preventDefault();
+        e.stopPropagation();
+        openLightbox(Number(el.getAttribute('data-id')));
+      } else if (action === 'close-clothesline') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeClothesline();
+      } else if (action === 'open-album-now') {
+        e.preventDefault();
+        e.stopPropagation();
+        var nowAlbum = Number(el.getAttribute('data-album'));
+        closeClothesline(true);
+        setView('album', nowAlbum);
       } else if (action === 'back-all-albums') { state.deckTab = 'albums'; setView('all', null); return; } else if (action === 'deck-tab') {
         e.preventDefault();
         e.stopPropagation();
-        state.deckTab = el.getAttribute('data-tab') === 'albums' ? 'albums' : 'months';
-        renderGallery();
+        switchDeckTab(el.getAttribute('data-tab'));
       } else if (action === 'open-album') {
         e.preventDefault();
         e.stopPropagation();
-        setView('album', Number(el.getAttribute('data-album')));
+        toggleClothesline(el.closest('.album-deck-item'));
       } else if (action === 'toggle-album-pin') {
         e.preventDefault();
         e.stopPropagation();
@@ -3722,11 +4039,11 @@
         closeMonthLabelEditor(tgt.closest('.month-head'));
       }
     });
-    window.addEventListener('resize', function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); });
-    window.addEventListener('orientationchange', function () { setTimeout(function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); }, 120); });
+    window.addEventListener('resize', function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); positionDeckTabPill(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); positionDeckTabPill(); }, 120); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncAppHeight);
     try {
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { positionNavPill(); });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { positionNavPill(); positionDeckTabPill(); });
     } catch (eFont) { /* ignore */ }
 
     // Lightbox
@@ -3754,6 +4071,12 @@
     $('#lb-img').addEventListener('error', function () {
       var p = state.lightboxList[state.lightboxIndex];
       if (!p) return;
+      // During the HEIC/TIFF placeholder + background conversion a placeholder hiccup must
+      // never flash the red toast; convertLightboxImage reports a genuine failure itself.
+      if (state._lbConverting) return;
+      var isConvertible = HEIC_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.(heic|heif)$/i.test(String(p.filename || '')) ||
+        TIFF_MIME_RE.test(String(p.mimeType || '').toLowerCase()) || /\.tiff?$/i.test(String(p.filename || ''));
+      if (isConvertible) return;
       toast(t('imageLoadError'), 'err');
     });
 
@@ -3976,6 +4299,7 @@
         else if (!$('#upload-modal').hidden) $('#upload-modal').hidden = true;
         else if (!$('#settings-modal').hidden) { $('#settings-modal').hidden = true; updateMobileNav(); }
         else if (!$('#move-popover').hidden) closeMovePopover();
+        else if (state.expandedDeck) closeClothesline();
         else closeSidebar();
       }
     });
