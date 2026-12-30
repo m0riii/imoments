@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=2.8">
+  <link rel="stylesheet" href="/styles.css?v=2.9">
 </head>
 <body>
 
@@ -377,6 +377,15 @@
       </section>
 
       <section class="m-section">
+        <h3 class="m-title"><svg class="ico"><use href="#i-calendar"/></svg><span data-i18n="calendarLabel">Calendar</span></h3>
+        <p class="m-hint" data-i18n="calendarHint">Choose how dates are shown across your album.</p>
+        <div class="cal-seg" role="group" data-i18n-aria="calendarLabel" aria-label="Calendar">
+          <button class="cal-seg-btn active" type="button" data-calendar="gregorian" aria-pressed="true" data-i18n="calGregorian">Gregorian</button>
+          <button class="cal-seg-btn" type="button" data-calendar="shamsi" aria-pressed="false" data-i18n="calShamsi">Shamsi (شمسی)</button>
+        </div>
+      </section>
+
+      <section class="m-section">
         <h3 class="m-title"><svg class="ico"><use href="#i-shield"/></svg><span data-i18n="security">Security</span></h3>
         <form id="set-password-form" autocomplete="off" novalidate>
           <div class="field"><input id="set-current-pw" type="password" autocomplete="current-password" data-i18n-placeholder="currentPassword" placeholder="Current password"></div>
@@ -537,6 +546,6 @@
 
 <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
-<script src="/app.js?v=2.8" defer></script>
+<script src="/app.js?v=2.9" defer></script>
 </body>
 </html>

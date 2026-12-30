@@ -90,6 +90,19 @@
   --badge-bg: rgba(255, 255, 255, 0.82);
   --badge-text: #0b2a43;
   --badge-border: rgba(255, 255, 255, 0.9);
+  /* iOS 27 Liquid Glass primary pill (icy sky-blue) */
+  --lg-btn-bg: linear-gradient(135deg, rgba(96, 196, 250, 0.86) 0%, rgba(41, 165, 244, 0.8) 46%, rgba(9, 125, 214, 0.86) 100%);
+  --lg-btn-text: #ffffff;
+  --lg-btn-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.34) 28%, rgba(255, 255, 255, 0.05) 54%, rgba(255, 255, 255, 0.52) 100%);
+  --lg-btn-shadow: 0 10px 26px -10px rgba(14, 165, 233, 0.55), 0 2px 8px -4px rgba(2, 110, 170, 0.24);
+  --lg-btn-shadow-hover: 0 16px 34px -12px rgba(14, 165, 233, 0.62), 0 4px 12px -6px rgba(2, 110, 170, 0.22);
+  --lg-btn-sheen: rgba(255, 255, 255, 0.5);
+  /* Frosted-glass pin clips + ambient light pool */
+  --pin-hi: rgba(224, 246, 255, 0.9);
+  --pin-lo: rgba(125, 211, 252, 0.42);
+  --pin-rim: rgba(255, 255, 255, 0.92);
+  --pin-shadow: rgba(2, 110, 170, 0.32);
+  --ambient: rgba(56, 189, 248, 1);
 }
 
 html[data-theme="dark"] {
@@ -153,6 +166,18 @@ html[data-theme="dark"] {
   --badge-bg: rgba(6, 26, 20, 0.74);
   --badge-text: #d1fae5;
   --badge-border: rgba(52, 211, 153, 0.26);
+  /* iOS 27 Liquid Glass primary pill (deep emerald glass) */
+  --lg-btn-bg: linear-gradient(135deg, rgba(52, 211, 153, 0.5) 0%, rgba(16, 185, 129, 0.42) 48%, rgba(5, 150, 105, 0.52) 100%);
+  --lg-btn-text: #ecfdf5;
+  --lg-btn-rim: linear-gradient(135deg, rgba(236, 253, 245, 0.82) 0%, rgba(167, 243, 208, 0.26) 28%, rgba(167, 243, 208, 0.04) 54%, rgba(167, 243, 208, 0.4) 100%);
+  --lg-btn-shadow: 0 10px 26px -10px rgba(16, 185, 129, 0.55), 0 2px 8px -4px rgba(0, 0, 0, 0.45);
+  --lg-btn-shadow-hover: 0 16px 34px -12px rgba(16, 185, 129, 0.62), 0 4px 12px -6px rgba(0, 0, 0, 0.4);
+  --lg-btn-sheen: rgba(209, 250, 229, 0.42);
+  --pin-hi: rgba(167, 243, 208, 0.42);
+  --pin-lo: rgba(16, 185, 129, 0.16);
+  --pin-rim: rgba(209, 250, 229, 0.5);
+  --pin-shadow: rgba(0, 0, 0, 0.5);
+  --ambient: rgba(16, 185, 129, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -327,12 +352,46 @@ html[data-theme="dark"] .splash-footer .heart { color: #34d399; }
 }
 .btn:active { transform: scale(0.97); }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+/* iOS 27 Liquid Glass primary pill: semi-translucent icy-blue / deep emerald glass, blur(18px)
+   saturate(180%), a whisper-thin 1px diagonal specular rim (masked gradient) instead of the old
+   chunky double-bevel plastic border, soft feathered shadow, spring lift on hover and a fluid
+   light sweep + cursor-following radial shimmer (set via --mx/--my in app.js). */
 .btn-primary {
-  color: var(--btn-text);
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 10px 24px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  position: relative; isolation: isolate; overflow: hidden; border: 0;
+  color: var(--lg-btn-text);
+  background: var(--lg-btn-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: var(--lg-btn-shadow);
+  transition: transform 0.34s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.3s ease, filter 0.25s ease;
 }
-.btn-primary:hover { box-shadow: 0 14px 30px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.4); filter: brightness(1.04); }
+.btn-primary::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 3;
+  background: var(--lg-btn-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.btn-primary::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(72px circle at var(--mx, 50%) var(--my, 50%), var(--lg-btn-sheen) 0%, transparent 70%),
+    linear-gradient(110deg, transparent 30%, var(--lg-btn-sheen) 46%, rgba(255, 255, 255, 0.06) 56%, transparent 72%);
+  background-size: 100% 100%, 260% 100%;
+  background-position: 0 0, 140% 0;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 0.28s ease, background-position 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn-primary > * { position: relative; z-index: 2; }
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover { transform: translateY(-1px) scale(1.03); box-shadow: var(--lg-btn-shadow-hover); }
+  .btn-primary:hover .ico, .btn-primary:hover span { text-shadow: 0 0 10px rgba(2, 80, 140, 0.22); }
+  .btn-primary:hover::after { opacity: 1; background-position: 0 0, -40% 0; }
+}
+.btn-primary:focus-visible { transform: translateY(-1px) scale(1.03); box-shadow: var(--lg-btn-shadow-hover); outline: none; }
+.btn-primary:focus-visible::after { opacity: 1; background-position: 0 0, -40% 0; }
+.btn-primary:active { transform: scale(0.97) !important; box-shadow: var(--lg-btn-shadow); }
 .btn-ghost {
   color: var(--text-2);
   background: var(--input-bg);
@@ -481,26 +540,8 @@ html[data-theme="dark"] .cloud-badge { box-shadow: inset 0 1px 0 rgba(167, 243, 
 .topbar .theme-toggle { color: #1a96e6; }
 html[data-theme="dark"] .topbar .theme-toggle { color: #34d399; }
 .topbar .theme-toggle .ico { width: 19px; height: 19px; }
-/* Glossy blue / emerald “+ Upload” pill */
-.topbar .btn-primary {
-  position: relative; overflow: hidden;
-  padding: 10px 19px; font-size: 13.5px; font-weight: 750; gap: 6px;
-  color: #fff; border: 1px solid rgba(255, 255, 255, 0.38);
-  background: linear-gradient(180deg, #45b7f8 0%, #1e9df1 46%, #0a82da 100%);
-  box-shadow: 0 12px 26px -12px rgba(14, 165, 233, 0.86), inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 5px rgba(2, 90, 150, 0.3);
-}
-.topbar .btn-primary::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(120% 95% at 50% -38%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.14) 38%, transparent 62%);
-}
-.topbar .btn-primary > * { position: relative; z-index: 1; }
-html[data-theme="dark"] .topbar .btn-primary {
-  color: #04241a; border-color: rgba(220, 255, 240, 0.3);
-  background: linear-gradient(180deg, #3ddca4 0%, #10b981 46%, #059669 100%);
-  box-shadow: 0 12px 26px -12px rgba(16, 185, 129, 0.86), inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 5px rgba(0, 50, 35, 0.35);
-}
-.topbar .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 14px 30px -12px rgba(14, 165, 233, 0.9), inset 0 1.5px 0 rgba(255, 255, 255, 0.6); }
-html[data-theme="dark"] .topbar .btn-primary:hover { box-shadow: 0 14px 30px -12px rgba(16, 185, 129, 0.9), inset 0 1.5px 0 rgba(255, 255, 255, 0.5); }
+/* Liquid Glass “+ Upload” pill — sized for the header, all glass styling comes from .btn-primary */
+.topbar .btn-primary { padding: 10px 19px; font-size: 13.5px; font-weight: 750; gap: 6px; }
 .search-box { position: relative; flex: 1; max-width: 470px; min-width: 160px; margin-inline: auto; }
 .search-box input {
   width: 100%; padding: 10px 16px; padding-inline-start: 40px; padding-inline-end: 38px; border-radius: 999px;
@@ -657,35 +698,31 @@ html[dir="rtl"] .side-scroll { padding: 2px 0 14px 2px; }
 .timeline-track { position: relative; width: max-content; min-width: 100%; }
 .timeline-cards { display: flex; align-items: flex-start; gap: 16px; width: max-content; min-width: 100%; padding: 4px 10px 0; transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 .timeline-cards.is-switching { opacity: 0; transform: translateY(5px); }
-/* Soft translucent clothesline filament: multi-stop fade at both ends, blurred outer halo and a
-   calm slow specular sheen gliding along the wire (removed for prefers-reduced-motion). */
+/* Ultra-subtle matte cord (v2.9): a single 1px translucent hairline at low opacity that fades
+   softly at both edges — no neon glow, no laser line, no sheen animation. */
 .timeline-rail {
-  position: absolute; top: 16px; left: 34px; right: 34px; height: 2px; border-radius: 99px; opacity: 0.9;
-  background: linear-gradient(90deg, transparent 0%, var(--accent-soft) 7%, var(--accent-soft-2) 22%, var(--accent) 50%, var(--accent-soft-2) 78%, var(--accent-soft) 93%, transparent 100%);
-  box-shadow: 0 0 10px var(--accent-soft), 0 0 24px var(--accent-soft);
+  position: absolute; top: 16px; left: 34px; right: 34px; height: 1px; border-radius: 99px; opacity: 0.2;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 12%, var(--accent) 88%, transparent 100%);
 }
-.timeline-rail::before {
-  content: ''; position: absolute; left: 3%; right: 3%; top: 50%; height: 14px; transform: translateY(-50%);
-  border-radius: 999px; pointer-events: none; z-index: 0; filter: blur(7px); opacity: 0.75;
-  background: linear-gradient(90deg, transparent 0%, var(--accent-soft) 18%, var(--accent-soft-2) 50%, var(--accent-soft) 82%, transparent 100%);
-}
-.timeline-rail::after {
-  content: ''; position: absolute; inset: -1px 0; border-radius: inherit; pointer-events: none; z-index: 1;
-  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 70%, transparent 100%);
-  background-size: 34% 100%; background-repeat: no-repeat; background-position: -40% 0;
-  mix-blend-mode: screen; opacity: 0.7;
-  animation: railSheen 7.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-}
-html[data-theme="light"] .timeline-rail::after { opacity: 0.55; }
-@keyframes railSheen {
-  0% { background-position: -40% 0; }
-  60%, 100% { background-position: 140% 0; }
-}
+html[data-theme="dark"] .timeline-rail { opacity: 0.22; }
 .deck-item {
   position: relative; flex: 0 0 190px; width: 190px; display: flex; flex-direction: column; align-items: center;
   padding: 0 4px 8px; border: 0; border-radius: 22px; background: transparent; color: var(--text); text-align: center;
   transition: transform 0.35s cubic-bezier(0.22, 1.3, 0.36, 1);
 }
+/* Soft wide radial ambient light pool sitting behind hovered / active decks (replaces the old
+   horizontal linear glow) — very low opacity, feathered with blur(28px). */
+.deck-item::before {
+  content: ''; position: absolute; z-index: 0; left: 50%; top: 10px; width: 210px; height: 210px; margin-left: -105px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, var(--ambient) 0%, transparent 68%);
+  filter: blur(28px); opacity: 0; transform: scale(0.86);
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .deck-item:hover::before { opacity: 0.18; transform: scale(1); }
+}
+.deck-item:focus-visible::before, .deck-item.is-expanded::before { opacity: 0.16; transform: scale(1); }
 .deck-item:focus-visible { transform: translateY(-2px); outline: none; }
 @media (hover: hover) and (pointer: fine) {
   .deck-item:hover { transform: translateY(-3px); }
@@ -701,36 +738,26 @@ html[data-theme="light"] .timeline-rail::after { opacity: 0.55; }
   .deck-item:hover .deck-front::after, .deck-item:focus-visible .deck-front::after { opacity: 1; background-position: -40% 0; }
 }
 .deck-node-wrap { position: relative; z-index: 2; width: 100%; height: 26px; display: flex; align-items: flex-start; justify-content: center; }
+/* Minimal frosted-glass capsule clip pin (v2.9) — backdrop blur(8px), crisp 1px specular rim,
+   soft shadow, zero thick white ring, spring pop on hover/active. */
 .deck-node {
-  position: relative; width: 13px; height: 13px; margin-top: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 15%, var(--accent-2) 42%, var(--accent) 80%);
-  box-shadow: 0 0 0 3px var(--glass-strong), 0 0 0 4px var(--accent-soft-2), 0 0 14px 2px var(--accent-soft), 0 0 28px 4px var(--accent-soft);
-  transition: transform 0.35s cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 0.35s ease;
+  position: relative; width: 22px; height: 8px; margin-top: 13px; border-radius: 999px;
+  background: linear-gradient(180deg, var(--pin-hi) 0%, var(--pin-lo) 100%);
+  border: 1px solid var(--pin-rim);
+  -webkit-backdrop-filter: blur(8px) saturate(170%); backdrop-filter: blur(8px) saturate(170%);
+  box-shadow: 0 3px 8px -2px var(--pin-shadow);
+  transition: transform 0.42s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.32s ease;
 }
-/* Soft glass halo around each pin bead with a gentle staggered breathing glow. */
+/* Delicate glass glint (tiny specular catchlight, not a halo) */
 .deck-node::after, .hang-pin::after {
-  content: ''; position: absolute; inset: -7px; border-radius: 50%; pointer-events: none; z-index: -1;
-  background: radial-gradient(circle, var(--accent-soft-2) 0%, var(--accent-soft) 40%, transparent 72%);
-  filter: blur(2.5px); opacity: 0.5; transform: scale(0.9);
-  animation: pinBreathe 5.2s ease-in-out infinite;
+  content: ''; position: absolute; top: 20%; left: 18%; width: 30%; height: 34%; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72); filter: blur(0.6px); pointer-events: none;
 }
-.deck-item:nth-child(3n+1) .deck-node::after { animation-delay: -0.9s; }
-.deck-item:nth-child(3n+2) .deck-node::after { animation-delay: -2.1s; animation-duration: 5.8s; }
-.deck-item:nth-child(4n) .deck-node::after { animation-delay: -3.4s; animation-duration: 4.7s; }
-@keyframes pinBreathe {
-  0%, 100% { opacity: 0.32; transform: scale(0.86); }
-  50% { opacity: 0.78; transform: scale(1.14); }
-}
-.deck-item.is-pinned .deck-node { width: 15px; height: 15px; margin-top: 9px; }
-.deck-item:focus-visible .deck-node {
-  transform: scale(1.28);
-  box-shadow: 0 0 0 4px var(--glass-strong), 0 0 0 5px var(--accent-soft-2), 0 0 24px 5px var(--accent), 0 0 44px 8px var(--accent-soft-2);
-}
+html[data-theme="dark"] .deck-node::after, html[data-theme="dark"] .hang-pin::after { background: rgba(236, 253, 245, 0.5); }
+.deck-item.is-pinned .deck-node { width: 26px; height: 9px; margin-top: 12px; }
+.deck-item:focus-visible .deck-node { transform: scale(1.16); box-shadow: 0 4px 12px -2px var(--pin-shadow); }
 @media (hover: hover) and (pointer: fine) {
-  .deck-item:hover .deck-node {
-    transform: scale(1.28);
-    box-shadow: 0 0 0 4px var(--glass-strong), 0 0 0 5px var(--accent-soft-2), 0 0 24px 5px var(--accent), 0 0 44px 8px var(--accent-soft-2);
-  }
+  .deck-item:hover .deck-node { transform: scale(1.16); box-shadow: 0 4px 12px -2px var(--pin-shadow); }
 }
 .deck-stack { position: relative; display: block; width: 164px; height: 190px; margin-top: 4px; perspective: 800px; }
 .deck-card {
@@ -772,7 +799,7 @@ html[data-theme="dark"] .deck-left, html[data-theme="dark"] .deck-right { filter
 .deck-item.is-expanded .deck-front {
   box-shadow: 0 22px 36px -16px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--accent), 0 0 30px -4px var(--accent-soft-2);
 }
-.deck-item.is-expanded .deck-node { transform: scale(1.2); }
+.deck-item.is-expanded .deck-node { transform: scale(1.12); }
 @media (hover: hover) and (pointer: fine) {
   .deck-item:hover .deck-front {
     transform: translateZ(28px) translateY(-7px) scale(1.045);
@@ -829,18 +856,27 @@ html[data-theme="dark"] .deck-left, html[data-theme="dark"] .deck-right { filter
 }
 .clothesline-panel.no-anim .hang-card, .clothesline-panel.no-anim { transition: none !important; }
 .hang-swing { position: relative; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 5px; }
+/* Delicate frosted dewdrop pin (v2.9): translucent glass, crisp 1px specular rim, soft shadow */
 .hang-pin {
-  position: relative; width: 10px; height: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 15%, var(--accent-2) 42%, var(--accent) 80%);
-  box-shadow: 0 0 0 2px var(--glass-strong), 0 0 0 3px var(--accent-soft-2), 0 0 10px 2px var(--accent-soft), 0 0 20px 3px var(--accent-soft);
-  transition: transform 0.3s cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 0.3s ease;
+  position: relative; width: 9px; height: 9px; border-radius: 50%;
+  background: linear-gradient(180deg, var(--pin-hi) 0%, var(--pin-lo) 100%);
+  border: 1px solid var(--pin-rim);
+  -webkit-backdrop-filter: blur(8px) saturate(170%); backdrop-filter: blur(8px) saturate(170%);
+  box-shadow: 0 2px 6px -1px var(--pin-shadow);
+  transition: transform 0.42s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.32s ease;
 }
-.hang-card .hang-pin::after { inset: -6px; animation-delay: calc(var(--i, 0) * -0.62s); }
 .hang-stem {
-  width: 2px; height: 15px; margin-top: -1px; border-radius: 2px;
-  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-soft-2) 55%, var(--glass-border) 100%);
-  box-shadow: 0 0 6px var(--accent-soft-2);
+  width: 1px; height: 13px; margin-top: 0; border-radius: 1px; opacity: 0.75;
+  background: linear-gradient(180deg, var(--pin-rim) 0%, transparent 100%);
 }
+/* Soft radial ambient pool behind each Polaroid card, gently revealed on hover/focus */
+.hang-card::before {
+  content: ''; position: absolute; z-index: 0; inset: -6px -14px 4px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, var(--ambient) 0%, transparent 68%);
+  filter: blur(28px); opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.hang-card:hover::before, .hang-card:focus-visible::before { opacity: 0.14; }
 .hang-frame {
   position: relative; display: flex; flex-direction: column; align-items: center; width: 86px; padding: 5px 5px 3px; border-radius: 11px;
   background: linear-gradient(160deg, var(--glass-strong), var(--glass)); border: 1px solid var(--glass-border);
@@ -873,7 +909,7 @@ html[data-theme="light"] .hang-frame { box-shadow: 0 16px 26px -16px rgba(2, 92,
 @media (hover: hover) and (pointer: fine) {
   .hang-card:hover .hang-frame, .hang-card:focus-visible .hang-frame { border-color: var(--accent-soft-2); box-shadow: 0 18px 30px -14px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--accent-soft-2), 0 0 22px -4px var(--accent-soft-2); }
   .hang-card:hover .hang-frame::after, .hang-card:focus-visible .hang-frame::after { opacity: 1; background-position: -40% 0; }
-  .hang-card:hover .hang-pin, .hang-card:focus-visible .hang-pin { transform: scale(1.22); }
+  .hang-card:hover .hang-pin, .hang-card:focus-visible .hang-pin { transform: scale(1.2); }
   .hang-card:hover .hang-photo img { transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -884,7 +920,7 @@ html[data-theme="light"] .hang-frame { box-shadow: 0 16px 26px -16px rgba(2, 92,
   .hang-card, .hang-card .hang-swing { animation: none !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
   .clothesline-panel { transition-duration: 0.01ms !important; }
   .deck-tab-pill { transition-duration: 0.01ms !important; }
-  .timeline-rail::after, .deck-node::after, .hang-pin::after { animation: none !important; }
+  .btn-primary::after { transition: none !important; }
 }
 .timeline-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .deck-tabs { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--glass-border); flex: 0 0 auto; box-shadow: 0 6px 16px -12px var(--accent); }
@@ -933,7 +969,13 @@ html[data-theme="dark"] .deck-tool-btn.active { background: var(--accent-soft-2)
 /* Sidebar album rows with the inline edit pencil */
 .album-row { display: flex; align-items: center; gap: 2px; border-radius: 12px; }
 .album-row .nav-item { flex: 1 1 auto; min-width: 0; }
-.album-row .album-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Long Persian album names wrap cleanly onto 2 lines (dir="auto" on the span) instead of the old
+   single-line ellipsis that clipped the START of RTL names in the LTR sidebar. */
+.album-row .album-name {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; white-space: normal;
+  line-height: 1.3; font-size: 12.5px; overflow-wrap: anywhere; text-align: start;
+}
+.album-row .album-emoji, .album-row .nav-count { flex: 0 0 auto; }
 .album-row-edit { flex: 0 0 auto; width: 26px; height: 26px; border-style: solid; border-color: transparent; background: transparent; opacity: 0; transition: opacity 0.18s ease, color 0.18s ease, background 0.18s ease; }
 .album-row:hover .album-row-edit, .album-row:focus-within .album-row-edit, .album-row.active .album-row-edit { opacity: 0.9; }
 @media (hover: none), (pointer: coarse) { .album-row-edit { opacity: 0.85; } }
@@ -1302,6 +1344,26 @@ html[data-theme="dark"] .lb-move .album-move-select { background-color: #07221b;
 .kv-k { color: var(--muted); }
 .kv-v { font-weight: 650; text-align: end; word-break: break-word; }
 .result-line { font-size: 12.5px; border-radius: 12px; padding: 8px 12px; margin-top: 10px; }
+/* Calendar preference segmented pill (Settings) — matches the app's glass segmented control */
+.cal-seg {
+  position: relative; display: inline-flex; align-self: flex-start; gap: 2px; padding: 4px; border-radius: 999px;
+  background: var(--input-bg); border: 1px solid var(--input-border);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+html[data-theme="dark"] .cal-seg { box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.1); }
+.cal-seg-btn {
+  position: relative; z-index: 1; border: 0; background: transparent; color: var(--muted);
+  padding: 7px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
+  transition: color 0.22s ease, background 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, transform 0.2s ease;
+}
+.cal-seg-btn:hover { color: var(--accent); }
+.cal-seg-btn.active {
+  color: var(--accent); background: var(--seg-active);
+  box-shadow: 0 6px 14px -8px rgba(2, 80, 130, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+html[data-theme="dark"] .cal-seg-btn.active { box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(167, 243, 208, 0.18); }
+.cal-seg-btn:active { transform: scale(0.97); }
 .result-line.ok { color: var(--ok); background: var(--ok-soft); }
 .result-line.err { color: var(--danger); background: var(--danger-soft); }
 #set-password-form .field { margin-bottom: 8px; }
@@ -1480,14 +1542,14 @@ html[data-theme="dark"] .lb-move .album-move-select { background-color: #07221b;
   }
   .timeline-scroll::-webkit-scrollbar { display: none; height: 0; }
   .timeline-cards { gap: 2px; padding: 2px 4px 0; }
-  .timeline-rail { top: 11px; left: 16px; right: 16px; height: 2px; opacity: 0.9; }
+  .timeline-rail { top: 11px; left: 16px; right: 16px; height: 1px; opacity: 0.2; }
   .clothesline-panel { padding: 6px 8px 6px 6px; gap: 4px; }
   .clothesline-cards { gap: 16px; }
   .clothesline-foot { gap: 4px; align-self: flex-start; padding-inline-start: 6px; }
   .clothesline-pill { padding: 4px 9px; font-size: 9.5px; max-width: 140px; }
   .hang-card { width: 74px; transform-origin: 50% 4px; }
   .hang-swing { transform-origin: 50% 4px; }
-  .hang-pin { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--glass-strong), 0 0 0 2.5px var(--accent-soft-2), 0 0 10px 2px var(--accent), 0 0 18px 2px var(--accent-soft-2); }
+  .hang-pin { width: 7px; height: 7px; }
   .hang-stem { height: 12px; }
   .hang-frame { width: 74px; padding: 4px 4px 2px; border-radius: 9px; }
   .hang-photo { width: 64px; height: 76px; border-radius: 6px; }
@@ -1498,11 +1560,8 @@ html[data-theme="dark"] .lb-move .album-move-select { background-color: #07221b;
   .album-deck-item { flex: 0 0 130px; width: 130px; }
   .album-deck-item .deck-month { font-size: 10.5px; }
   .deck-node-wrap { height: 19px; }
-  .deck-node {
-    width: 9px; height: 9px; margin-top: 7px;
-    box-shadow: 0 0 0 3px var(--glass-strong), 0 0 0 4px var(--accent-soft-2), 0 0 12px 2px var(--accent), 0 0 22px 2px var(--accent-soft-2);
-  }
-  .deck-item.is-pinned .deck-node { width: 11px; height: 11px; margin-top: 6px; }
+  .deck-node { width: 16px; height: 6px; margin-top: 8px; }
+  .deck-item.is-pinned .deck-node { width: 19px; height: 7px; margin-top: 7px; }
   .deck-stack { width: 100px; height: 106px; margin-top: 0; }
   .deck-card { width: 76px; height: 98px; margin-left: -38px; top: 5px; border-radius: 12px; }
   .deck-left { transform: translateX(-13px) translateY(8px) rotate(-7deg) scale(0.92); }
