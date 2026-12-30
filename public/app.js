@@ -17,6 +17,12 @@
   var THEME_KEY = 'moriAlbumTheme';
   var LANG_KEY = 'moriAlbumLang';
   var LAYOUT_KEY = 'moriAlbumLayout';
+  // Burst / similar-photo stacking (lightweight client-side dHash — no ML model, no network).
+  var DHASH_KEY = 'imomentsDhashV1';
+  var DHASH_MAX_DISTANCE = 10;                    // max Hamming distance between 64-bit dHashes
+  var DHASH_WINDOW_MS = 24 * 60 * 60 * 1000;      // shots must be within 24h of each other
+  var DHASH_STORE_LIMIT = 4000;                   // keep localStorage bounded
+  var THUMB_QS = 'thumb=3';                       // bumped from thumb=2 so old small thumbnails are busted
   var EMOJIS = ['📁', '📸', '🌄', '🧾', '💼', '🏡', '🖥️', '✈️', '🎉', '🎂', '🎈', '🍕', '🐾', '🎓', '💡', '🎵', '🚗', '🌊', '🏔️', '🥳', '🌱'];
   var COLORS = ['#0ea5e9', '#38bdf8', '#10b981', '#14b8a6', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#84cc16', '#64748b'];
 
@@ -216,7 +222,9 @@
       dropSub: 'Original quality · 20 MB max per file',
       bootError: 'Could not reach the album server. Check your connection and try again.',
       retry: 'Retry',
-      channelRequired: 'Paste the channel ID first.'
+      channelRequired: 'Paste the channel ID first.',
+      stackBadgeTitle: 'Similar shots · tap to see all {n} photos in this burst',
+      stackBadgeLabel: 'Show all {n} similar photos in this burst'
     },
     fa: {
       langToggle: 'تغییر زبان',
@@ -410,7 +418,9 @@
       dropSub: 'کیفیت اصلی · حداکثر ۲۰ مگابایت برای هر فایل',
       bootError: 'به سرور آلبوم دسترسی پیدا نشد. اتصالت را بررسی کن و دوباره امتحان کن.',
       retry: 'تلاش دوباره',
-      channelRequired: 'اول شناسه کانال را وارد کن.'
+      channelRequired: 'اول شناسه کانال را وارد کن.',
+      stackBadgeTitle: 'عکس‌های مشابه · بزن تا هر {n} عکس این پشت‌هم‌پیوسته را ببینی',
+      stackBadgeLabel: 'نمایش هر {n} عکس مشابه این پشت‌هم‌پیوسته'
     }
   };
 
@@ -453,7 +463,10 @@
     wizard: { botUsername: '', channelId: '', channelTitle: '' },
     editingAlbumId: null,
     albumColor: '#0ea5e9',
-    confirmResolver: null
+    confirmResolver: null,
+    _dhashCache: null,
+    _dhashTimer: null,
+    _stackSig: ''
   };
 
   // -------------------------------------------------------------------------
@@ -996,7 +1009,33 @@
       var row = btn.closest ? btn.closest('.album-row') : null;
       if (row) row.classList.toggle('active', active);
     });
+    positionNavPill();
     updateMobileNav();
+  }
+
+  // The frosted “active pill” that slides (with a spring curve) behind the selected sidebar row.
+  function positionNavPill() {
+    var scroller = $('#side-scroll');
+    var pill = $('#nav-pill');
+    if (!scroller || !pill) return;
+    var active = scroller.querySelector('.side-nav .nav-item.active') || scroller.querySelector('#albums-nav .nav-item.active');
+    if (!active) { pill.classList.remove('is-visible'); pill.classList.add('is-hidden'); return; }
+    var sr = scroller.getBoundingClientRect();
+    var ar = active.getBoundingClientRect();
+    if (!ar.height) { pill.classList.remove('is-visible'); pill.classList.add('is-hidden'); return; }
+    var top = ar.top - sr.top + scroller.scrollTop;
+    var first = !pill.classList.contains('is-visible');
+    if (first) pill.classList.add('no-transition');
+    pill.style.height = ar.height + 'px';
+    pill.style.transform = 'translate3d(0,' + Math.round(top) + 'px,0)';
+    pill.classList.remove('is-hidden');
+    pill.classList.add('is-visible');
+    if (first) {
+      void pill.offsetWidth; // flush the first position before transitions are re-enabled
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { pill.classList.remove('no-transition'); });
+      });
+    }
   }
 
   function updateMobileNav() {
@@ -1161,17 +1200,23 @@
     return parts.join(' · ');
   }
 
-  function photoCardHtml(p, extraClass) {
+  function photoCardHtml(p, extraClass, stack) {
     var chip = cardChip(p);
     var image = isImage(p);
+    var hovered = !!(stack && stack.count > 1);
     var media;
     if (image) {
-      media = '<img src="/api/photos/' + p.id + '/file?thumb=2" alt="' + esc(p.filename) + '" loading="lazy" decoding="async">';
+      media = '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="' + esc(p.filename) + '" loading="lazy" decoding="async" draggable="false">';
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
-    return '<article class="card' + (extraClass ? ' ' + extraClass : '') + '" data-id="' + p.id + '">' +
+    return '<article class="card' + (hovered ? ' is-stack' : '') + (extraClass ? ' ' + extraClass : '') + '" data-id="' + p.id + '">' +
       '<div class="card-media' + (image ? ' is-loading' : '') + '" data-action="open-photo">' + media +
+        (hovered
+          ? '<button class="card-stack-badge" type="button" data-action="open-stack" data-count="' + stack.count + '" title="' + esc(t('stackBadgeTitle', { n: stack.count })) + '" aria-label="' + esc(t('stackBadgeLabel', { n: stack.count })) + '">' +
+              '<svg class="ico"><use href="#i-stack"/></svg><span>×' + esc(fmtNum(stack.count)) + '</span>' +
+            '</button>'
+          : '') +
         '<button class="card-fav' + (p.isFavorite ? ' active' : '') + '" type="button" data-action="toggle-fav" title="' + esc(t('favorite')) + '">' +
           '<svg class="ico ico-outline"><use href="#i-heart"/></svg><svg class="ico ico-fill"><use href="#i-heart-fill"/></svg>' +
         '</button>' +
@@ -1223,7 +1268,7 @@
     if (isImage(p)) {
       // alt is intentionally empty: if the thumbnail fails, CSS swaps in the frosted photo-icon fallback
       // instead of raw browser alt text across the glass card.
-      return '<img src="/api/photos/' + p.id + '/file?thumb=2" alt="" loading="eager" decoding="async" aria-hidden="true">' +
+      return '<img src="/api/photos/' + p.id + '/file?' + THUMB_QS + '" alt="" loading="eager" decoding="async" aria-hidden="true" draggable="false">' +
         '<span class="deck-fallback" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>';
     }
     return '<span class="deck-doc"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></span>';
@@ -1451,6 +1496,155 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Similar / burst photo stacking (Part 1 only: a lightweight 64-bit dHash)
+  // A 9×8 grayscale thumbnail of each loaded card image is hashed in the browser; shots taken
+  // within 24h whose hashes differ by ≤ DHASH_MAX_DISTANCE bits collapse under one cover card
+  // with a ×N badge. Nothing is ever deleted or hidden permanently — tapping ×N shows every
+  // shot of the burst in the lightbox.
+  // -------------------------------------------------------------------------
+  function ensureDhashCache() {
+    if (state._dhashCache) return state._dhashCache;
+    var map = {};
+    try {
+      var raw = localStorage.getItem(DHASH_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          Object.keys(parsed).forEach(function (k) {
+            if (/^\d+$/.test(k) && typeof parsed[k] === 'string' && /^[0-9a-f]{16}$/.test(parsed[k])) map[k] = parsed[k];
+          });
+        }
+      }
+    } catch (e) { /* storage unavailable — in-memory cache still works */ }
+    state._dhashCache = map;
+    return map;
+  }
+
+  function saveDhashCache() {
+    try {
+      var cache = state._dhashCache || {};
+      var keys = Object.keys(cache);
+      if (keys.length > DHASH_STORE_LIMIT) {
+        keys.sort(function (a, b) { return Number(a) - Number(b); });
+        var trimmed = {};
+        keys.slice(keys.length - DHASH_STORE_LIMIT).forEach(function (k) { trimmed[k] = cache[k]; });
+        cache = state._dhashCache = trimmed;
+      }
+      localStorage.setItem(DHASH_KEY, JSON.stringify(cache));
+    } catch (e) { /* quota / private mode — silently keep the in-memory cache */ }
+  }
+
+  function dhashFromImage(img) {
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = 9;
+      canvas.height = 8;
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return '';
+      ctx.drawImage(img, 0, 0, 9, 8);
+      var data = ctx.getImageData(0, 0, 9, 8).data;
+      var gray = [];
+      for (var i = 0; i < 72; i++) {
+        var o = i * 4;
+        gray[i] = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+      }
+      var hex = '';
+      for (var row = 0; row < 8; row++) {
+        var bits = 0;
+        for (var col = 0; col < 8; col++) {
+          bits = (bits << 1) | (gray[row * 9 + col] > gray[row * 9 + col + 1] ? 1 : 0);
+        }
+        hex += ('0' + (bits & 0xff).toString(16)).slice(-2);
+      }
+      return hex; // 16 hex chars = 64 bits (8 rows × 8 comparisons)
+    } catch (e) {
+      return ''; // tainted canvas / decode issue — this photo simply stays ungrouped
+    }
+  }
+
+  function hammingHex(a, b) {
+    if (!a || !b || a.length !== 16 || b.length !== 16) return 999;
+    var d = 0;
+    for (var i = 0; i < 16; i++) {
+      var x = parseInt(a.charAt(i), 16) ^ parseInt(b.charAt(i), 16);
+      while (x) { d += x & 1; x >>= 1; }
+    }
+    return d;
+  }
+
+  function photoTimeMs(p) {
+    var d = photoDate(p);
+    var t = d && !isNaN(d.getTime()) ? d.getTime() : 0;
+    return t;
+  }
+
+  // Groups the visible photos into stacks. Returns {
+  //   covers: [{ leader, members: [photos...], ids: [ids...] }],   // one entry per visible card
+  //   byLeader: { leaderId: { leaderId, count, ids } },
+  //   signature: '…'                                             // changes only when grouping changes
+  // }
+  function computeStacks(photos) {
+    var cache = ensureDhashCache();
+    var groups = [];
+    (photos || []).forEach(function (p) {
+      var h = isImage(p) ? (cache[p.id] || '') : '';
+      var ts = photoTimeMs(p);
+      if (h) {
+        for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          if (!g.hash) continue;
+          if (Math.abs(ts - g.ts) < DHASH_WINDOW_MS && hammingHex(h, g.hash) <= DHASH_MAX_DISTANCE) {
+            g.members.push(p);
+            return;
+          }
+        }
+      }
+      groups.push({ hash: h || '', ts: ts, members: [p] });
+    });
+    var covers = [];
+    var byLeader = {};
+    var sig = [];
+    groups.forEach(function (g) {
+      var leader = g.members[0];
+      var ids = g.members.map(function (m) { return m.id; });
+      var entry = { leader: leader, members: g.members, ids: ids };
+      covers.push(entry);
+      byLeader[leader.id] = { leaderId: leader.id, count: ids.length, ids: ids };
+      sig.push(leader.id + ':' + ids.length);
+    });
+    return { covers: covers, byLeader: byLeader, signature: sig.join(',') };
+  }
+
+  function scheduleStackRefresh() {
+    if (state._dhashTimer) return;
+    state._dhashTimer = setTimeout(function () {
+      state._dhashTimer = null;
+      if (!state.photos.length) return;
+      var stacks = computeStacks(state.photos);
+      if (stacks.signature === state._stackSig) return;
+      suppressCardAnim = true;
+      renderGallery();
+      suppressCardAnim = false;
+    }, 140);
+  }
+
+  function queueDhash(img) {
+    if (!img || img.tagName !== 'IMG' || !img.complete || !(img.naturalWidth > 0)) return;
+    var card = img.closest ? img.closest('.card') : null;
+    if (!card) return;
+    var id = Number(card.getAttribute('data-id'));
+    if (!id) return;
+    var cache = ensureDhashCache();
+    if (Object.prototype.hasOwnProperty.call(cache, id)) return;
+    var h = dhashFromImage(img);
+    cache[id] = h; // '' marks a computed-but-unhashable image so it is not retried on every render
+    if (h) saveDhashCache();
+    scheduleStackRefresh();
+  }
+
+  var suppressCardAnim = false;
+
   function groupPhotos(photos) {
     var v = effectiveView();
     if (v === 'recent') return [{ key: '', label: '', photos: photos }];
@@ -1483,7 +1677,7 @@
     var gallery = $('#gallery');
     if (!gallery) return;
     var v = effectiveView();
-    gallery.className = 'gallery layout-' + state.layout;
+    gallery.className = 'gallery layout-' + state.layout + (suppressCardAnim ? ' no-anim' : '');
     updateHeader();
     if (!state.photos.length) {
       var html;
@@ -1495,7 +1689,10 @@
       var lm = $('#load-more'); if (lm) lm.hidden = true;
       return;
     }
-    var groups = groupPhotos(state.photos);
+    var stacks = computeStacks(state.photos);
+    state._stackSig = stacks.signature;
+    var leaders = stacks.covers.map(function (c) { return c.leader; });
+    var groups = groupPhotos(leaders);
     var monthly = v !== 'recent' && v !== 'date' && v !== 'search' && v !== 'album' && !state.query;
     var out = monthly ? timelineDeckHtml(groups) : '';
     if (v === 'album' && !state.query) {
@@ -1516,7 +1713,8 @@
       if (n >= 3) featured[0] = true;
       if (n >= 4 && n % 2 === 0) featured[n - 1] = true;
       out += '<div class="masonry">' + g.photos.map(function (p, idx) {
-        return photoCardHtml(p, featured[idx] ? 'is-featured' : '');
+        var st = stacks.byLeader[p.id];
+        return photoCardHtml(p, featured[idx] ? 'is-featured' : '', st && st.count > 1 ? st : null);
       }).join('') + '</div></section>';
     });
     gallery.innerHTML = out;
@@ -1529,7 +1727,14 @@
   function markLoadedMedia(root) {
     if (!root) return;
     $$('.card-media.is-loading img', root).forEach(function (img) {
-      if (img.complete && img.naturalWidth > 0) markMediaLoaded(img);
+      if (img.complete && img.naturalWidth > 0) { markMediaLoaded(img); queueDhash(img); }
+    });
+    // Images that were already finished before the load listener ran (memory cache / re-render)
+    $$('.card-media img', root).forEach(function (img) {
+      if (img.complete && img.naturalWidth > 0 && img.closest) {
+        markMediaLoaded(img);
+        queueDhash(img);
+      }
     });
     $$('.deck-card img', root).forEach(function (img) {
       if (img.complete && img.naturalWidth > 0 && img.closest) {
@@ -1571,7 +1776,7 @@
     media.classList.add('is-loading');
     var fb = media.querySelector('.card-media-fallback');
     if (fb) fb.remove();
-    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?thumb=2&r=' + Date.now();
+    img.src = '/api/photos/' + card.getAttribute('data-id') + '/file?' + THUMB_QS + '&r=' + Date.now();
   }
 
   function findPhoto(id) {
@@ -1646,9 +1851,16 @@
   // -------------------------------------------------------------------------
   // Lightbox
   // -------------------------------------------------------------------------
-  function openLightbox(id) {
+  function openLightbox(id, stackIds) {
     id = Number(id);
-    state.lightboxList = state.photos.slice();
+    var pool = state.photos;
+    if (stackIds && stackIds.length) {
+      var wanted = {};
+      stackIds.forEach(function (sid) { wanted[Number(sid)] = true; });
+      pool = state.photos.filter(function (x) { return wanted[x.id]; });
+      if (!pool.length) pool = state.photos;
+    }
+    state.lightboxList = pool.slice();
     state.lightboxIndex = -1;
     for (var i = 0; i < state.lightboxList.length; i++) if (state.lightboxList[i].id === id) { state.lightboxIndex = i; break; }
     if (state.lightboxIndex < 0) return;
@@ -1776,6 +1988,13 @@
     var stage = $('#lb-stage');
     var on = stage.classList.toggle('zoomed');
     $('#lb-zoom').classList.toggle('active', on);
+    if (on) {
+      // Start centred on the photo so a desktop mouse drag can pan in every direction.
+      requestAnimationFrame(function () {
+        stage.scrollLeft = Math.max(0, (stage.scrollWidth - stage.clientWidth) / 2);
+        stage.scrollTop = Math.max(0, (stage.scrollHeight - stage.clientHeight) / 2);
+      });
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1850,6 +2069,70 @@
 
     stage.addEventListener('touchend', finishSwipe, { passive: true });
     stage.addEventListener('touchcancel', function () { lbSwipe.active = false; lbSwipeReset(); }, { passive: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Lightbox desktop mouse drag-to-pan when zoomed (touch keeps the swipe gesture above)
+  // -------------------------------------------------------------------------
+  var lbPan = { active: false, pointerId: null, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0, moved: false, suppressClickUntil: 0 };
+
+  function bindLightboxPan() {
+    var stage = $('#lb-stage');
+    if (!stage) return;
+
+    // Never let the browser start its own ghost-image drag on the zoomed photo.
+    stage.addEventListener('dragstart', function (e) {
+      if ($('#lightbox').hidden) return;
+      if (e.target && e.target.closest && e.target.closest('#lb-stage')) e.preventDefault();
+    });
+
+    stage.addEventListener('pointerdown', function (e) {
+      if ($('#lightbox').hidden) return;
+      if (e.pointerType && e.pointerType !== 'mouse') return; // touch/pen: existing swipe gesture handles it
+      if (typeof e.button === 'number' && e.button !== 0) return;
+      if (!stage.classList.contains('zoomed')) return;
+      if (e.target && e.target.closest && e.target.closest('.lb-nav, .lb-doc a')) return;
+      lbPan.active = true;
+      lbPan.pointerId = e.pointerId;
+      lbPan.startX = e.clientX;
+      lbPan.startY = e.clientY;
+      lbPan.scrollLeft = stage.scrollLeft;
+      lbPan.scrollTop = stage.scrollTop;
+      lbPan.moved = false;
+      // NOTE: pointer capture is taken only once a real drag starts (see pointermove) so a plain
+      // click still targets the <img> and toggles zoom instead of being retargeted to the stage.
+      e.preventDefault();
+    });
+
+    stage.addEventListener('pointermove', function (e) {
+      if (!lbPan.active || e.pointerId !== lbPan.pointerId) return;
+      var dx = e.clientX - lbPan.startX;
+      var dy = e.clientY - lbPan.startY;
+      if (!lbPan.moved && Math.sqrt(dx * dx + dy * dy) > 5) {
+        lbPan.moved = true;
+        stage.classList.add('panning');
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      if (lbPan.moved) {
+        stage.scrollLeft = lbPan.scrollLeft - dx;
+        stage.scrollTop = lbPan.scrollTop - dy;
+        e.preventDefault();
+      }
+    });
+
+    function endPan(e) {
+      if (!lbPan.active) return;
+      if (e && typeof e.pointerId === 'number' && e.pointerId !== lbPan.pointerId) return;
+      lbPan.active = false;
+      stage.classList.remove('panning');
+      if (lbPan.pointerId !== null) { try { stage.releasePointerCapture(lbPan.pointerId); } catch (err) { /* ignore */ } }
+      // A real pan must never be mistaken for a click-to-unzoom on release.
+      if (lbPan.moved) lbPan.suppressClickUntil = Date.now() + 350;
+      lbPan.moved = false;
+      lbPan.pointerId = null;
+    }
+    stage.addEventListener('pointerup', endPan);
+    stage.addEventListener('pointercancel', endPan);
   }
 
   async function saveLightboxInfo() {
@@ -2875,6 +3158,7 @@
     syncAppHeight();
     $('#sidebar').classList.add('open');
     $('#sidebar-backdrop').classList.add('open');
+    positionNavPill();
     updateMobileNav();
   }
   function closeSidebar() {
@@ -3031,6 +3315,7 @@
       var deckCard = img.closest ? img.closest('.deck-card') : null;
       if (deckCard) { deckCard.classList.add('is-loaded'); return; }
       markMediaLoaded(img);
+      queueDhash(img);
     }, true);
     $('#gallery').addEventListener('error', function (e) {
       var img = e.target;
@@ -3047,7 +3332,7 @@
         // 1st retry: the thumbnail again with a cache-buster; 2nd retry: the original file
         // (in case the Telegram thumbnail is missing or several thumbs raced at once).
         var url = attempt === 1
-          ? '/api/photos/' + id + '/file?thumb=2&r=' + attempt
+          ? '/api/photos/' + id + '/file?' + THUMB_QS + '&r=' + attempt
           : '/api/photos/' + id + '/file?r=' + attempt;
         var delay = attempt === 1 ? 450 : 950;
         if (media) media.classList.add('is-loading');
@@ -3108,6 +3393,15 @@
         e.stopPropagation();
         var moveCard = el.closest('.card');
         if (moveCard) openMovePopover(Number(moveCard.getAttribute('data-id')), el);
+      } else if (action === 'open-stack') {
+        e.preventDefault();
+        e.stopPropagation();
+        var stackCard = el.closest('.card');
+        if (!stackCard) return;
+        var leaderId = Number(stackCard.getAttribute('data-id'));
+        var st = computeStacks(state.photos).byLeader[leaderId];
+        if (st && st.ids.length > 1) openLightbox(leaderId, st.ids);
+        else openLightbox(leaderId);
       } else if (action === 'retry-image') {
         e.preventDefault();
         e.stopPropagation();
@@ -3126,9 +3420,12 @@
         closeMonthLabelEditor(tgt.closest('.month-head'));
       }
     });
-    window.addEventListener('resize', function () { syncTopbarHeight(); syncAppHeight(); });
-    window.addEventListener('orientationchange', function () { setTimeout(function () { syncTopbarHeight(); syncAppHeight(); }, 120); });
+    window.addEventListener('resize', function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { syncTopbarHeight(); syncAppHeight(); positionNavPill(); }, 120); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncAppHeight);
+    try {
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { positionNavPill(); });
+    } catch (eFont) { /* ignore */ }
 
     // Lightbox
     $('#lb-close').addEventListener('click', closeLightbox);
@@ -3146,8 +3443,9 @@
     $('#lb-delete').addEventListener('click', deleteCurrentPhoto);
     $('#lb-del').addEventListener('click', deleteCurrentPhoto);
     bindLightboxSwipe();
+    bindLightboxPan();
     $('#lb-stage').addEventListener('click', function (e) {
-      if (Date.now() < lbSwipe.suppressClickUntil) return;
+      if (Date.now() < lbSwipe.suppressClickUntil || Date.now() < lbPan.suppressClickUntil) return;
       if (e.target === this) { closeLightbox(); return; }
       if (e.target && e.target.id === 'lb-img') toggleZoom();
     });
@@ -3341,6 +3639,13 @@
       } else if (action === 'open-photo') {
         var card2 = actionEl.closest('.card');
         if (card2) openLightbox(Number(card2.getAttribute('data-id')));
+      } else if (action === 'open-stack') {
+        var card3 = actionEl.closest('.card');
+        if (!card3) return;
+        var leader3 = Number(card3.getAttribute('data-id'));
+        var st3 = computeStacks(state.photos).byLeader[leader3];
+        if (st3 && st3.ids.length > 1) openLightbox(leader3, st3.ids);
+        else openLightbox(leader3);
       }
     });
 

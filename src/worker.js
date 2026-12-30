@@ -1206,7 +1206,7 @@ async function handlePhotoFile(request, env, id) {
   const db = env.DB;
   const url = new URL(request.url);
   const thumbParam = url.searchParams.get('thumb');
-  const wantThumb = thumbParam === '1' || thumbParam === '2';
+  const wantThumb = thumbParam === '1' || thumbParam === '2' || thumbParam === '3';
   const wantDownload = url.searchParams.get('dl') === '1';
   const row = await db.prepare('SELECT * FROM photos WHERE id = ?').bind(id).first();
   if (!row) throw new HttpError(404, 'Photo not found');
@@ -1215,7 +1215,10 @@ async function handlePhotoFile(request, env, id) {
   // Try the Telegram thumbnail first (when asked), then fall back to the original document so a
   // missing/expired thumbnail file id never leaves the photo card blank.
   const candidates = [];
-  const isSmallEnoughForSharpPreview = row.size_bytes && row.size_bytes <= 1572864;
+  // Up to 6 MB the full-resolution original is served straight to the grid card, so typical phone
+  // photos (2–5 MB) stay crisp instead of falling back to Telegram's small compressed thumbnail.
+  // Only photos above that limit (up to the 20 MB Bot API cap) use the larger thumbnail.
+  const isSmallEnoughForSharpPreview = row.size_bytes && row.size_bytes <= 6291456;
   if (wantThumb && row.tg_thumb_file_id && !isSmallEnoughForSharpPreview) {
     candidates.push({ fileId: row.tg_thumb_file_id, thumb: true });
   }
@@ -1762,6 +1765,8 @@ async function routeApi(request, env) {
 
   return json({ error: 'Not found' }, { status: 404 });
 }
+
+export { handlePhotoFile };
 
 export default {
   async fetch(request, env) {
