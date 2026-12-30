@@ -684,27 +684,91 @@
   })();
   function isShamsi() { return state.calendar === 'shamsi' && SHAMSI_SUPPORTED; }
   function dateLocale() { return isShamsi() ? SHAMSI_LOCALE : localeTag(); }
+
+  // Shamsi dates (v2.9.1) are assembled from explicit Intl formatToParts pieces — never from the
+  // locale string, whose ICU output order (year-month-day, weekday last) is different — and wrapped
+  // in Unicode bidi isolates so the Persian day-month-year order stays locked in both EN/LTR and
+  // FA/RTL layouts instead of mirroring to “۹ ۱۴۰۵ دی”.
+  var BIDI_LRI = '\u2066'; // LEFT-TO-RIGHT ISOLATE
+  var BIDI_RLI = '\u2067'; // RIGHT-TO-LEFT ISOLATE
+  var BIDI_PDI = '\u2069'; // POP DIRECTIONAL ISOLATE
+  function shamsiParts(d, opts) {
+    var out = {};
+    try {
+      new Intl.DateTimeFormat(SHAMSI_LOCALE, opts).formatToParts(d).forEach(function (part) {
+        if (part.type !== 'literal') out[part.type] = part.value;
+      });
+    } catch (e) { return null; }
+    if (!out.month || !out.year) return null;
+    return out;
+  }
+  function shamsiMonthYear(d) {
+    var p = shamsiParts(d, { month: 'long', year: 'numeric' });
+    return p ? (BIDI_RLI + p.month + ' ' + p.year + BIDI_PDI) : '';
+  }
+  function shamsiShort(d) {
+    var p = shamsiParts(d, { day: 'numeric', month: 'short', year: 'numeric' });
+    return (p && p.day) ? (BIDI_RLI + p.day + ' ' + p.month + ' ' + p.year + BIDI_PDI) : '';
+  }
+  function shamsiLong(d) {
+    var p = shamsiParts(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return (p && p.weekday && p.day) ? (BIDI_RLI + p.weekday + '، ' + p.day + ' ' + p.month + ' ' + p.year + BIDI_PDI) : '';
+  }
+  function shamsiDateTime(d) {
+    var p = shamsiParts(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    if (!p || !p.day || !p.hour || !p.minute) return '';
+    var time = BIDI_LRI + p.hour + ':' + p.minute + BIDI_PDI;
+    return BIDI_RLI + p.day + ' ' + p.month + ' ' + p.year + '، ' + time + BIDI_PDI;
+  }
+  // Wraps a date value in an explicit RTL isolate (<bdi dir="rtl">) in Shamsi mode, so the rendered
+  // date container itself locks the visual order; Gregorian dates stay untouched.
+  function dateValueHtml(text) {
+    if (text == null) return '';
+    if (isShamsi()) return '<bdi class="shamsi-date" dir="rtl">' + esc(text) + '</bdi>';
+    return esc(text);
+  }
   function formatMonthLabel(key) {
     var d = parseDateOnly(key + '-01');
-    try { return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+    try {
+      if (isShamsi()) { var s = shamsiMonthYear(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return key; }
   }
   function formatDayLabel(key) {
     var d = parseDateOnly(key);
-    try { return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { return key; }
+    try {
+      if (isShamsi()) { var s = shamsiLong(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return key; }
   }
   function formatShamsiMonthOf(p) {
-    try { return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+    var d = photoDate(p);
+    try {
+      if (isShamsi()) { var s = shamsiMonthYear(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return dateKey(p); }
   }
   function formatShortDate(p) {
-    try { return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+    var d = photoDate(p);
+    try {
+      if (isShamsi()) { var s = shamsiShort(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+    } catch (e) { return dateKey(p); }
   }
   function formatLongDate(p) {
-    try { return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(photoDate(p)); } catch (e) { return dateKey(p); }
+    var d = photoDate(p);
+    try {
+      if (isShamsi()) { var s = shamsiLong(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return dateKey(p); }
   }
   function formatDateTime(iso) {
     var d = new Date(iso || Date.now());
     if (isNaN(d.getTime())) return '—';
-    try { return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); } catch (e) { return String(iso); }
+    try {
+      if (isShamsi()) { var s = shamsiDateTime(d); if (s) return s; }
+      return new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) { return String(iso); }
   }
   function formatBytes(n) {
     if (!n) return '—';
@@ -1089,6 +1153,7 @@
   function renderAlbumsNav() {
     var wrap = $('#albums-nav');
     if (!wrap) return;
+    if (typeof hideAlbumTip === 'function') hideAlbumTip(true);
     if (!state.albums.length) {
       wrap.innerHTML = '<div class="side-empty">' + esc(t('noAlbums')) + '</div>';
       return;
@@ -1108,6 +1173,175 @@
   }
 
   function effectiveView() { return state.query ? 'search' : state.view; }
+
+  // ---------------------------------------------------------------------------
+  // Sidebar album-name peek (v2.9.1): every album row stays on ONE clean line and truncated
+  // Persian names (dir="auto") end with a logical ellipsis. The full name is revealed in a
+  // frosted glass floating pill on desktop hover, keyboard focus or touch-hold — it lives in a
+  // fixed layer outside the sidebar scroller so it never shifts or clips neighboring rows.
+  // ---------------------------------------------------------------------------
+  var albumTip = { el: null, row: null, mode: '', showTimer: 0, hideTimer: 0, pressTimer: 0, pressId: null, pressX: 0, pressY: 0 };
+
+  function ensureAlbumTip() {
+    if (albumTip.el) return albumTip.el;
+    var el = document.createElement('div');
+    el.id = 'album-name-tip';
+    el.className = 'album-name-tip';
+    el.setAttribute('role', 'tooltip');
+    el.setAttribute('dir', 'auto');
+    el.hidden = true;
+    document.body.appendChild(el);
+    albumTip.el = el;
+    return el;
+  }
+
+  function albumRowFrom(target) {
+    return (target && target.closest) ? target.closest('#albums-nav .album-row') : null;
+  }
+
+  function isAlbumNameTruncated(row) {
+    var nameEl = row ? row.querySelector('.album-name') : null;
+    return !!(nameEl && nameEl.scrollWidth > nameEl.clientWidth + 1);
+  }
+
+  function positionAlbumTip(row) {
+    var el = albumTip.el;
+    if (!el || !row) return;
+    var r = row.getBoundingClientRect();
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var tw = el.offsetWidth, th = el.offsetHeight;
+    var gap = 10, left = null, top;
+    var sidebar = $('#sidebar');
+    var sb = sidebar ? sidebar.getBoundingClientRect() : null;
+    var isRtl = document.documentElement.getAttribute('dir') === 'rtl';
+    if (sb && sb.width > 0 && sb.right > 0 && sb.left < vw) {
+      if (!isRtl && sb.right + gap + tw <= vw - 8) { left = sb.right + gap; top = r.top + r.height / 2 - th / 2; }
+      else if (isRtl && sb.left - gap - tw >= 8) { left = sb.left - gap - tw; top = r.top + r.height / 2 - th / 2; }
+    }
+    if (left == null) {
+      left = Math.max(8, Math.min(r.left, vw - tw - 8));
+      top = r.bottom + 6;
+      if (top + th > vh - 8) top = r.top - th - 6;
+    }
+    top = Math.max(8, Math.min(top, vh - th - 8));
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+  }
+
+  function showAlbumTip(row, mode) {
+    if (!row || !row.isConnected) return;
+    if (!isAlbumNameTruncated(row)) { hideAlbumTip(true); return; }
+    var nameEl = row.querySelector('.album-name');
+    var full = nameEl ? nameEl.textContent : '';
+    if (!full) return;
+    clearTimeout(albumTip.hideTimer);
+    albumTip.hideTimer = 0;
+    var el = ensureAlbumTip();
+    var wasHidden = el.hidden;
+    el.textContent = full;
+    el.hidden = false;
+    albumTip.row = row;
+    albumTip.mode = mode || 'hover';
+    positionAlbumTip(row);
+    if (wasHidden) {
+      // let the browser paint the hidden state once so the pill eases in softly
+      el.classList.remove('is-visible');
+      void el.offsetWidth;
+    } else {
+      positionAlbumTip(row);
+    }
+    el.classList.add('is-visible');
+  }
+
+  function hideAlbumTip(instant) {
+    clearTimeout(albumTip.showTimer);
+    albumTip.showTimer = 0;
+    clearTimeout(albumTip.hideTimer);
+    albumTip.hideTimer = 0;
+    albumTip.row = null;
+    albumTip.mode = '';
+    var el = albumTip.el;
+    if (!el) return;
+    el.classList.remove('is-visible');
+    if (instant) {
+      el.hidden = true;
+      return;
+    }
+    albumTip.hideTimer = setTimeout(function () {
+      if (albumTip.el && !albumTip.el.classList.contains('is-visible')) albumTip.el.hidden = true;
+    }, 220);
+  }
+
+  function bindAlbumNameTips() {
+    var nav = $('#albums-nav');
+    if (!nav) return;
+    // Desktop hover (mouse only — touch gets the explicit hold below so quick taps stay instant)
+    nav.addEventListener('pointerover', function (e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      var row = albumRowFrom(e.target);
+      if (!row || row === albumTip.row) return;
+      clearTimeout(albumTip.showTimer);
+      albumTip.showTimer = setTimeout(function () { showAlbumTip(row, 'hover'); }, 80);
+    });
+    nav.addEventListener('pointerout', function (e) {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      var row = albumRowFrom(e.target);
+      if (!row || row !== albumRowFrom(e.relatedTarget)) {
+        if (albumTip.row) hideAlbumTip();
+        clearTimeout(albumTip.showTimer);
+      }
+    });
+    // Keyboard focus reveals the name too (pointer-initiated focus on tap does not)
+    nav.addEventListener('focusin', function (e) {
+      var row = albumRowFrom(e.target);
+      if (!row) return;
+      var kb = false;
+      try { kb = !!(e.target.matches && e.target.matches(':focus-visible')); } catch (er) { kb = true; }
+      if (kb) showAlbumTip(row, 'focus');
+    });
+    nav.addEventListener('focusout', function (e) {
+      var row = albumRowFrom(e.target);
+      if (row && albumTip.row === row) hideAlbumTip();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && albumTip.row) hideAlbumTip(true);
+    });
+    // Touch / pen: press-and-hold reveals the full name. It never cancels the tap, and the
+    // sidebar scrub-pill (which latches ~130 ms after pointerdown) keeps working untouched.
+    nav.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      if (e.isPrimary === false) return;
+      var row = albumRowFrom(e.target);
+      if (!row) return;
+      clearTimeout(albumTip.pressTimer);
+      albumTip.pressId = e.pointerId;
+      albumTip.pressX = e.clientX;
+      albumTip.pressY = e.clientY;
+      albumTip.pressTimer = setTimeout(function () {
+        if (albumTip.pressId !== e.pointerId) return;
+        if (!row.isConnected) return;
+        showAlbumTip(row, 'touch');
+      }, 260);
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (albumTip.pressId !== e.pointerId) return;
+      if (Math.abs(e.clientX - albumTip.pressX) > 12 || Math.abs(e.clientY - albumTip.pressY) > 12) {
+        clearTimeout(albumTip.pressTimer);
+        albumTip.pressId = null;
+        if (albumTip.mode === 'touch') hideAlbumTip();
+      }
+    }, { passive: true });
+    function endTouchPress() {
+      clearTimeout(albumTip.pressTimer);
+      albumTip.pressTimer = 0;
+      albumTip.pressId = null;
+      if (albumTip.mode === 'touch') hideAlbumTip();
+    }
+    window.addEventListener('pointerup', endTouchPress);
+    window.addEventListener('pointercancel', endTouchPress);
+    window.addEventListener('scroll', function () { if (albumTip.row) hideAlbumTip(true); }, true);
+    window.addEventListener('resize', function () { if (albumTip.row) hideAlbumTip(true); });
+  }
 
   function updateNavActive() {
     var activeView = state.query ? null : state.view;
@@ -1543,6 +1777,7 @@
       var si = $('#search-input'); if (si) si.value = '';
       var sc = $('#search-clear'); if (sc) sc.hidden = true;
     }
+    if (albumTip.el) hideAlbumTip(true);
     closeSidebar();
     updateHeader();
     loadPhotos(true);
@@ -1637,7 +1872,7 @@
         '</button>' +
       '</div>' +
       '<div class="card-body" data-action="open-photo">' +
-        '<div class="card-date">' + esc(formatShortDate(p)) + '</div>' +
+        '<div class="card-date">' + dateValueHtml(formatShortDate(p)) + '</div>' +
         (chip ? '<div class="card-chip">' + chip + '</div>' : '') +
         (p.caption ? '<div class="card-caption">' + esc(p.caption) + '</div>' : '') +
       '</div>' +
@@ -1718,7 +1953,7 @@
     // Cover photos stay completely clean: no floating folder/emoji badge on the deck covers.
     return '<div class="deck-item album-deck-item' + (pinned ? ' is-pinned' : '') + (isCurrent ? ' is-current' : '') + '" data-album-deck="' + a.id + '" data-deck-key="a:' + a.id + '" data-deck-label="' + esc(name) + '">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
-      '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
+      '<button class="album-deck-main" type="button" data-action="open-album" data-album="' + a.id + '" aria-expanded="false" aria-label="' + esc(aria) + '">' +
         '<span class="deck-stack has-' + (picks.length || 1) + '">' + stack + '</span>' +
         '<span class="deck-label">' +
           '<span class="deck-month album-deck-name"><span class="deck-month-name" dir="auto">' + esc(name) + '</span></span>' +
@@ -1745,7 +1980,7 @@
     var cards = ordered.map(albumDeckHtml).join('');
     cards += '<div class="deck-item deck-new-item">' +
       '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
-      '<button class="deck-new-btn" type="button" data-action="new-album" aria-label="' + esc(t('newAlbum')) + '" title="' + esc(t('newAlbum')) + '">' +
+      '<button class="deck-new-btn" type="button" data-action="new-album" aria-label="' + esc(t('newAlbum')) + '">' +
         '<span class="deck-stack has-1"><span class="deck-card deck-front deck-new-card"><svg class="ico"><use href="#i-plus"/></svg></span></span>' +
         '<span class="deck-label"><span class="deck-month">' + esc(t('newAlbum')) + '</span></span>' +
       '</button>' +
@@ -1780,11 +2015,11 @@
       var subLabel = custom ? g.label : '';
       var pinTag = pinned && !custom ? '<span class="deck-tag pinned"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>' : '';
       var aria = t('deckJump', { month: primaryLabel }) + ' · ' + countText;
-      monthCards += '<button class="deck-item month-deck-item' + (pinned ? ' is-pinned' : '') + (custom ? ' has-custom-label' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" data-deck-key="m:' + esc(g.key) + '" data-deck-label="' + esc(primaryLabel) + '" aria-expanded="false" aria-label="' + esc(aria) + '" title="' + esc(t('deckJump', { month: primaryLabel })) + '">' +
+      monthCards += '<button class="deck-item month-deck-item' + (pinned ? ' is-pinned' : '') + (custom ? ' has-custom-label' : '') + '" type="button" data-action="scroll-month" data-month="' + esc(g.key) + '" data-deck-key="m:' + esc(g.key) + '" data-deck-label="' + esc(primaryLabel) + '" aria-expanded="false" aria-label="' + esc(aria) + '">' +
         '<span class="deck-node-wrap"><span class="deck-node"></span></span>' +
         '<span class="deck-stack has-' + picks.length + '">' + stack + '</span>' +
         '<span class="deck-label">' +
-          '<span class="deck-month"><span class="deck-month-name" dir="auto">' + esc(primaryLabel) + '</span>' + (subLabel ? '<span class="deck-cal" dir="auto">' + esc(subLabel) + '</span>' : '') + '</span>' +
+          '<span class="deck-month"><span class="deck-month-name" dir="auto">' + (custom ? esc(primaryLabel) : dateValueHtml(primaryLabel)) + '</span>' + (subLabel ? '<span class="deck-cal" dir="auto">' + dateValueHtml(subLabel) + '</span>' : '') + '</span>' +
           '<span class="deck-pills">' + pinTag + '<span class="deck-count-pill">' + esc(countText) + '</span></span>' +
         '</span>' +
       '</button>';
@@ -1839,11 +2074,13 @@
     // Show the real shoot date parsed from the filename instead of a misleading upload day;
     // when only the upload day is known, fall back to the caption if there is one.
     var dateText = '';
+    var dateIsCalendar = false;
     var realKey = dateKey(p);
-    if (realKey && realKey !== uploadDateKey(p)) dateText = formatShortDate(p);
+    if (realKey && realKey !== uploadDateKey(p)) { dateText = formatShortDate(p); dateIsCalendar = true; }
     else if (p.caption) dateText = String(p.caption).length > 24 ? String(p.caption).slice(0, 23) + '…' : String(p.caption);
-    else if (p.takenDate || p.createdAt) dateText = formatShortDate(p);
-    var date = dateText ? '<span class="hang-date" dir="auto">' + esc(dateText) + '</span>' : '';
+    else if (p.takenDate || p.createdAt) { dateText = formatShortDate(p); dateIsCalendar = true; }
+    var dateInner = dateText ? (dateIsCalendar ? dateValueHtml(dateText) : esc(dateText)) : '';
+    var date = dateText ? '<span class="hang-date" dir="auto">' + dateInner + '</span>' : '';
     var title = p.caption ? ' title="' + esc(p.caption) + '"' : '';
     return '<button class="hang-card" type="button" data-action="open-hang" data-id="' + p.id + '" style="--i:' + idx + ';--tilt:' + HANG_TILTS[idx % HANG_TILTS.length] + '" aria-label="' + esc(t('clotheslineShot', { name: p.filename || '' })) + '"' + title + '>' +
       '<span class="hang-swing">' +
@@ -2059,15 +2296,15 @@
 
   function monthHeadHtml(g) {
     if (!g.label) return '';
-    if (g.isDay) return '<h2 class="month-title">' + esc(g.label) + '</h2>';
+    if (g.isDay) return '<h2 class="month-title">' + dateValueHtml(g.label) + '</h2>';
     var custom = monthLabelFor(g.key);
     var pinned = isMonthPinned(g.key);
     var editLabel = esc(t('editMonthLabel'));
     var pinLabel = esc(t(pinned ? 'unpinMonth' : 'pinMonth'));
     // A custom label is the bold primary title; the calendar month stays as a subtle secondary note.
     var titleHtml = custom
-      ? '<h2 class="month-title has-custom-label" dir="auto">' + esc(custom) + '</h2><span class="month-cal" dir="auto">' + esc(g.label) + '</span>'
-      : '<h2 class="month-title">' + esc(g.label) + '</h2>';
+      ? '<h2 class="month-title has-custom-label" dir="auto">' + esc(custom) + '</h2><span class="month-cal" dir="auto">' + dateValueHtml(g.label) + '</span>'
+      : '<h2 class="month-title">' + dateValueHtml(g.label) + '</h2>';
     return '<div class="month-head' + (pinned ? ' is-pinned' : '') + (custom ? ' has-custom-label' : '') + '" data-month="' + esc(g.key) + '">' +
       titleHtml +
       (pinned ? '<span class="month-pinned-pill"><svg class="ico"><use href="#i-pin"/></svg><span>' + esc(t('pinned')) + '</span></span>' : '') +
@@ -2563,10 +2800,10 @@
 
   function formatLightboxMeta(p) {
     var rows = '';
-    rows += '<dt>' + esc(t('dateLabel')) + '</dt><dd>' + esc(formatLongDate(p)) + '</dd>';
+    rows += '<dt>' + esc(t('dateLabel')) + '</dt><dd>' + dateValueHtml(formatLongDate(p)) + '</dd>';
     rows += '<dt>' + esc(t('sizeLabel')) + '</dt><dd>' + esc(formatBytes(p.sizeBytes)) + '</dd>';
     if (p.width && p.height) rows += '<dt>' + esc(t('dimsLabel')) + '</dt><dd>' + esc(fmtNum(p.width) + ' × ' + fmtNum(p.height)) + '</dd>';
-    rows += '<dt>' + esc(t('addedOn')) + '</dt><dd>' + esc(formatDateTime(p.createdAt)) + '</dd>';
+    rows += '<dt>' + esc(t('addedOn')) + '</dt><dd>' + dateValueHtml(formatDateTime(p.createdAt)) + '</dd>';
     return rows;
   }
 
@@ -3911,6 +4148,7 @@
     var sb = $('#sidebar'), bd = $('#sidebar-backdrop');
     if (sb) sb.classList.remove('open');
     if (bd) bd.classList.remove('open');
+    if (albumTip.el) hideAlbumTip(true);
     updateMobileNav();
   }
 
@@ -4054,6 +4292,7 @@
     // Sidebar backdrop + touch-scrubbing pill
     $('#sidebar-backdrop').addEventListener('click', closeSidebar);
     bindSidebarScrub();
+    bindAlbumNameTips();
 
     // Gallery: image fade-in + resilient retry (capture, because load/error do not bubble)
     $('#gallery').addEventListener('load', function (e) {
