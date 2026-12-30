@@ -22,7 +22,7 @@
   var DHASH_MAX_DISTANCE = 16;                    // max Hamming distance between 64-bit dHashes (16 groups shifted selfies / slight-zoom bursts)
   var DHASH_WINDOW_MS = 24 * 60 * 60 * 1000;      // shots must be within 24h of each other
   var DHASH_STORE_LIMIT = 4000;                   // keep localStorage bounded
-  var THUMB_QS = 'thumb=3';                       // bumped from thumb=2 so old small thumbnails are busted
+  var THUMB_QS = 'thumb=4';                       // bumped from thumb=3 so HEIC/TIFF cards bust the broken cache
   var EMOJIS = ['📁', '📸', '🌄', '🧾', '💼', '🏡', '🖥️', '✈️', '🎉', '🎂', '🎈', '🍕', '🐾', '🎓', '💡', '🎵', '🚗', '🌊', '🏔️', '🥳', '🌱'];
   var COLORS = ['#0ea5e9', '#38bdf8', '#10b981', '#14b8a6', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#84cc16', '#64748b'];
 
