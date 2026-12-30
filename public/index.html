@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=2.6">
+  <link rel="stylesheet" href="/styles.css?v=2.7">
 </head>
 <body>
 
@@ -324,6 +324,7 @@
     </div>
     <div class="lb-stage" id="lb-stage">
       <img id="lb-img" alt="" draggable="false">
+      <div class="lb-loading" id="lb-loading" hidden><span class="lb-spinner" aria-hidden="true"></span><span data-i18n="lbPreparing">Preparing full quality…</span></div>
     </div>
     <button class="lb-nav lb-prev" type="button" id="lb-prev" aria-label="Previous"><svg class="ico"><use href="#i-left"/></svg></button>
     <button class="lb-nav lb-next" type="button" id="lb-next" aria-label="Next"><svg class="ico"><use href="#i-right"/></svg></button>
@@ -534,6 +535,6 @@
 
 <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
-<script src="/app.js?v=2.6" defer></script>
+<script src="/app.js?v=2.7" defer></script>
 </body>
 </html>
