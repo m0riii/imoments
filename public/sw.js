@@ -4,7 +4,7 @@
      index.html with a stale cached styles.css / app.js.
    - Images & fonts: cache-first (fast, offline-friendly).
    - Private /api/* traffic: never cached — always straight to the network. */
-var CACHE_NAME = 'imoments-shell-v12';
+var CACHE_NAME = 'imoments-shell-v13';
 var SHELL = [
   '/',
   '/index.html',
@@ -77,7 +77,9 @@ self.addEventListener('fetch', function (event) {
         putInCache(req, res);
         return res;
       }).catch(function () {
-        return caches.match(req).then(function (cached) {
+        // ignoreSearch: index.html references /styles.css?v=… while the shell cache stores /styles.css,
+        // so an offline reload still finds the cached copy regardless of the version query.
+        return caches.match(req, { ignoreSearch: true }).then(function (cached) {
           if (cached) return cached;
           if (req.mode === 'navigate') {
             var navKey = (url.pathname === '/' || url.pathname === '') ? '/index.html' : url.pathname;
