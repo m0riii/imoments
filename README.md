@@ -25,6 +25,7 @@ Photos are stored in your own private Telegram channel, and the beautiful galler
 
 > ⚠️ **Important:** Do **not** use Cloudflare's "Import from Git" menu — click the blue Deploy button directly so Cloudflare doesn't select an old repo from your GitHub account.
 > ⚠️ Finish step 4 right after Deploy; until you set a password, the setup page is open.
+> 💡 **Clean URL:** if you name your Cloudflare Worker `imoments`, your clean app URL is `https://imoments.<subdomain>.workers.dev` — use the `<subdomain>` Cloudflare gives your account.
 
 ## Features
 
@@ -72,6 +73,7 @@ Photos are stored in your own private Telegram channel, and the beautiful galler
 
 > ⚠️ **مهم:** از منوی `Import from Git` داخل کلادفلر نروید — مستقیم همین دکمه آبی **Deploy** را بزنید تا کلادفلر ریپوی قبلی گیت‌هابتان را پیش‌فرض نیاورد.
 > ⚠️ بعد از Deploy سریع قدم ۴ رو کامل کن؛ تا وقتی رمز نذاشتی، صفحه راه‌اندازی بازه.
+> 💡 **آدرس تمیز:** اگر اسم Cloudflare Worker را `imoments` بگذاری، آدرس اپ تو می‌شود `https://imoments.<subdomain>.workers.dev` — همان `<subdomain>` که کلادفلر به حسابت می‌دهد.
 
 ## چی داره؟
 

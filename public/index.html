@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=2.9.1">
+  <link rel="stylesheet" href="/styles.css?v=2.10">
 </head>
 <body>
 
@@ -258,6 +258,10 @@
         </div>
         <div class="content-actions">
           <button class="icon-btn glass-btn" type="button" id="edit-album-btn" data-i18n-title="editAlbumTitle" title="Edit album" hidden><svg class="ico"><use href="#i-pencil"/></svg></button>
+          <div class="segmented glass-pill" role="group" aria-label="Sort photos" data-i18n-aria="sortLabel">
+            <button class="sort-btn active" type="button" data-sort="date" aria-pressed="true" data-i18n-aria="sortByDate" data-i18n-title="sortByDate" aria-label="Sort by Date" title="Sort by Date"><span data-i18n="sortDate">Date</span></button>
+            <button class="sort-btn" type="button" data-sort="upload" aria-pressed="false" data-i18n-aria="sortByUpload" data-i18n-title="sortByUpload" aria-label="Sort by Upload" title="Sort by Upload"><span data-i18n="sortUpload">Upload</span></button>
+          </div>
           <div class="segmented glass-pill" role="group">
             <button class="seg-btn active" type="button" data-layout="masonry" data-i18n-title="viewMasonry" title="Masonry"><svg class="ico"><use href="#i-masonry"/></svg></button>
             <button class="seg-btn" type="button" data-layout="grid" data-i18n-title="viewGrid" title="Grid"><svg class="ico"><use href="#i-grid"/></svg></button>
@@ -291,6 +295,24 @@
   </nav>
 
   <div class="sync-pill" id="sync-pill"><span class="dot"></span><span data-i18n="statusSynced">Synced · D1 Index</span></div>
+
+  <!-- Multi-select floating Liquid Glass action bar (long-press on touch / right-click on desktop) -->
+  <div class="select-bar" id="select-bar" role="region" aria-label="Selection actions" hidden>
+    <span class="select-count" id="select-count">0 selected</span>
+    <div class="select-actions">
+      <button class="select-btn select-btn-primary" type="button" id="sel-move" aria-haspopup="dialog" aria-expanded="false"><svg class="ico"><use href="#i-folder"/></svg><span data-i18n="selectMove">Move to Album</span></button>
+      <button class="select-btn select-btn-danger" type="button" id="sel-delete"><svg class="ico"><use href="#i-trash"/></svg><span data-i18n="deleteBtn">Delete</span></button>
+      <button class="select-btn" type="button" id="sel-cancel"><svg class="ico"><use href="#i-close"/></svg><span data-i18n="cancel">Cancel</span></button>
+    </div>
+    <div class="select-album-picker" id="select-album-picker" role="dialog" aria-labelledby="select-picker-title" hidden>
+      <div class="select-picker-head">
+        <span class="select-picker-title" id="select-picker-title"><svg class="ico"><use href="#i-folder"/></svg><span data-i18n="moveToAlbum">Move to Album</span></span>
+        <button class="mini-btn" type="button" id="select-picker-close" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="select-picker-hint" data-i18n="selectMoveHint">Move all selected photos to this album</div>
+      <div class="select-picker-list" id="select-album-list"></div>
+    </div>
+  </div>
 
   <!-- Drop overlay -->
   <div class="drop-overlay" id="drop-overlay" hidden>
@@ -412,7 +434,7 @@
 
       <section class="m-section m-section-last">
         <div class="row-wrap row-between">
-          <span class="m-version">iMoments · <span id="set-version">v1.0.0</span></span>
+          <span class="m-version">iMoments · <span id="set-version">v2.10.0</span></span>
           <button class="btn btn-ghost" type="button" data-action="lock"><svg class="ico"><use href="#i-lock"/></svg><span data-i18n="signOut">Lock album</span></button>
         </div>
       </section>
@@ -546,6 +568,6 @@
 
 <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
-<script src="/app.js?v=2.9.1" defer></script>
+<script src="/app.js?v=2.10" defer></script>
 </body>
 </html>
