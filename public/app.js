@@ -18,6 +18,7 @@
   var LANG_KEY = 'moriAlbumLang';
   var LAYOUT_KEY = 'moriAlbumLayout';
   var CALENDAR_KEY = 'moriAlbumCalendar';
+  var SORT_KEY = 'moriAlbumSort';
   // Burst / similar-photo stacking (lightweight client-side dHash — no ML model, no network).
   var DHASH_KEY = 'imomentsDhashV1';
   var DHASH_MAX_DISTANCE = 16;                    // max Hamming distance between 64-bit dHashes (16 groups shifted selfies / slight-zoom bursts)
@@ -180,6 +181,26 @@
       movedToAlbum: 'Moved to {album}',
       removedFromAlbum: 'Removed from album',
       moveNoAlbums: 'No albums yet — create one first.',
+      sortLabel: 'Sort photos',
+      sortByDate: 'Sort by Date',
+      sortByUpload: 'Sort by Upload',
+      sortDate: 'Date',
+      sortUpload: 'Upload',
+      selectedCount: '{n} selected',
+      selectMove: 'Move to Album',
+      selectMoveHint: 'Move all selected photos to this album',
+      bulkDeleteTitle: 'Delete {n} photos?',
+      bulkDeleteTitleOne: 'Delete this photo?',
+      bulkDeleteText: 'They will be removed from your D1 index and from your private Telegram channel.',
+      bulkDeleteTextOne: 'It will be removed from your D1 index and from your private Telegram channel.',
+      bulkMovedOk: '{n} photos moved to {album}',
+      bulkMovedOkOne: '1 photo moved to {album}',
+      bulkRemovedOk: '{n} photos removed from album',
+      bulkRemovedOkOne: '1 photo removed from album',
+      bulkMovedPartial: '{ok} moved, {failed} failed',
+      bulkDeletedOk: '{n} photos deleted.',
+      bulkDeletedOkOne: '1 photo deleted.',
+      bulkDeletedPartial: '{ok} deleted, {failed} failed',
       deckTabMonths: 'Months',
       deckTabAlbums: 'Albums',
       deckTabsLabel: 'Timeline and album decks',
@@ -388,6 +409,26 @@
       movedToAlbum: 'به «{album}» منتقل شد',
       removedFromAlbum: 'از آلبوم خارج شد',
       moveNoAlbums: 'هنوز آلبومی نیست — اول یکی بساز.',
+      sortLabel: 'مرتب‌سازی عکس‌ها',
+      sortByDate: 'مرتب‌سازی بر اساس تاریخ عکس',
+      sortByUpload: 'مرتب‌سازی بر اساس تاریخ آپلود',
+      sortDate: 'تاریخ عکس',
+      sortUpload: 'تاریخ آپلود',
+      selectedCount: '{n} انتخاب شده',
+      selectMove: 'انتقال به آلبوم',
+      selectMoveHint: 'همه عکس‌های انتخاب‌شده به این آلبوم منتقل شوند',
+      bulkDeleteTitle: '{n} عکس حذف شود؟',
+      bulkDeleteTitleOne: 'این عکس حذف شود؟',
+      bulkDeleteText: 'از ایندکس D1 و از کانال خصوصی تلگرام حذف می‌شوند.',
+      bulkDeleteTextOne: 'این عکس از ایندکس D1 و از کانال خصوصی تلگرام حذف می‌شود.',
+      bulkMovedOk: '{n} عکس به «{album}» منتقل شد',
+      bulkMovedOkOne: '۱ عکس به «{album}» منتقل شد',
+      bulkRemovedOk: '{n} عکس از آلبوم خارج شد',
+      bulkRemovedOkOne: '۱ عکس از آلبوم خارج شد',
+      bulkMovedPartial: '{ok} منتقل شد، {failed} ناموفق',
+      bulkDeletedOk: '{n} عکس حذف شد.',
+      bulkDeletedOkOne: '۱ عکس حذف شد.',
+      bulkDeletedPartial: '{ok} حذف شد، {failed} ناموفق',
       deckTabMonths: 'ماه‌ها',
       deckTabAlbums: 'آلبوم‌ها',
       deckTabsLabel: 'خط زمانی و دسته‌های آلبوم',
@@ -457,6 +498,10 @@
     theme: 'light',
     layout: 'masonry',
     calendar: 'gregorian',
+    sort: 'date',
+    selecting: false,
+    selected: {},
+    selectBusy: false,
     status: null,
     albums: [],
     photos: [],
@@ -607,29 +652,119 @@
     return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   }
 
+  var DATE_MIN_YEAR = 2000;
+  var DATE_MAX_YEAR = 2035;
+
   function validYmd(year, month, day) {
     var y = Number(year), m = Number(month), d = Number(day);
-    if (!(y >= 1995 && y <= new Date().getFullYear() + 1)) return null;
+    if (!(y >= DATE_MIN_YEAR && y <= DATE_MAX_YEAR)) return null;
     if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
     var dt = new Date(y, m - 1, d);
     if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
     return String(y) + '-' + pad2(m) + '-' + pad2(d);
   }
 
-  // Real shoot date hidden in camera / phone filenames:
-  //   2025_05_14_20_40_42_IMG_5187.HEIC -> 2025-05-14
-  //   IMG_20240310_120000.jpg           -> 2024-03-10
-  //   Screenshot 2025-05-14 at 10.20    -> 2025-05-14
+  // Real shoot date hidden in camera / phone / messenger filenames (v2.10):
+  //   2025_05_14_20_40_42_IMG_5187.HEIC  -> 2025-05-14  (year-first, any separator)
+  //   2025-05-14 20.40.42.jpg            -> 2025-05-14
+  //   Screenshot_2025-05-14-20-40-42.png -> 2025-05-14
+  //   photo_2025-05-14_20-40-42.jpg      -> 2025-05-14
+  //   IMG_20250514_204042.jpg            -> 2025-05-14  (iPhone / Android compact)
+  //   VID_20250514_204042.mp4            -> 2025-05-14
+  //   PXL_20250514_204042123.jpg         -> 2025-05-14  (Pixel)
+  //   IMG-20250514-WA0001.jpg            -> 2025-05-14  (WhatsApp)
+  //   20250514_204042.jpg                -> 2025-05-14  (compact, no prefix)
+  //   photo_12@14-05-2025_20-40-42.jpg   -> 2025-05-14  (Telegram export DD-MM-YYYY)
   // Invalid dates and plain names like IMG_1234.JPG return null.
   function extractDateFromFilename(filename) {
     var name = String(filename == null ? '' : filename).split(/[\\/]/).pop();
     if (!name) return null;
-    var m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
-    if (m) { var v = validYmd(m[1], m[2], m[3]); if (v) return v; }
-    m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
+    var m, v;
+    // 1) Year first: YYYY-MM-DD / YYYY_MM_DD / YYYY.MM.DD (optionally followed by a time)
+    m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
     if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    // 2) Camera / phone / messenger prefix + compact YYYYMMDD: IMG_20250514, VID_..., PXL_..., IMG-20250514-WA0001
+    m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera|telegram|signal)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
+    if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    // 3) Anywhere compact YYYYMMDD bounded by non-digits: 20250514_204042.jpg
     m = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(?:[^0-9]|$)/.exec(name);
     if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    // 4) Day/month first with the year at the end: 14-05-2025 (Telegram export), 14.05.2025, 05-14-2025
+    m = /(?:^|[^0-9])(\d{1,2})([-_.])(\d{1,2})\2(\d{4})(?:[^0-9]|$)/.exec(name);
+    if (m) {
+      v = validYmd(m[4], m[3], m[1]); // DD-MM-YYYY (Telegram exports)
+      if (v) return v;
+      v = validYmd(m[4], m[1], m[3]); // MM-DD-YYYY fallback
+      if (v) return v;
+    }
+    return null;
+  }
+
+  // EXIF DateTimeOriginal (0x9003) / DateTime (0x0132) from a JPEG blob — an extra source
+  // for photos whose filename carries no date (e.g. IMG_1234.JPG straight from a camera).
+  function parseExifTiff(b, start, end) {
+    try {
+      if (end - start < 8) return null;
+      var le = b[start] === 0x49 && b[start + 1] === 0x49;
+      var be = b[start] === 0x4D && b[start + 1] === 0x4D;
+      if (!le && !be) return null;
+      function u16(o) { return le ? (b[o] | (b[o + 1] << 8)) : ((b[o] << 8) | b[o + 1]); }
+      function u32(o) { return le ? ((b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0) : (((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0); }
+      if (u16(start + 2) !== 42) return null;
+      var ifd = start + u32(start + 4);
+      var exifIfd = 0, dateStr = '';
+      function scan(off) {
+        if (off + 2 > end) return;
+        var n = u16(off);
+        for (var i = 0; i < n; i++) {
+          var e = off + 2 + i * 12;
+          if (e + 12 > end) return;
+          var tag = u16(e), type = u16(e + 2), count = u32(e + 4);
+          if (type === 2 && count >= 19 && count <= 24) {
+            var vo = (count > 4) ? start + u32(e + 8) : e + 8;
+            if (vo + count <= end) {
+              var s = '';
+              for (var c = 0; c < count; c++) { var ch = b[vo + c]; if (ch === 0) break; s += String.fromCharCode(ch); }
+              var dm = /^(\d{4}):(\d{2}):(\d{2})[ T]/.exec(s.trim());
+              if (dm) {
+                var v = validYmd(dm[1], dm[2], dm[3]);
+                if (v && (!dateStr || tag === 0x9003)) dateStr = v;
+              }
+            }
+          } else if (type === 4 && count === 1 && tag === 0x8769) {
+            exifIfd = start + u32(e + 8);
+          }
+        }
+      }
+      scan(ifd);
+      if (exifIfd) scan(exifIfd);
+      return dateStr || null;
+    } catch (e) { return null; }
+  }
+
+  async function readExifDate(blob) {
+    try {
+      if (!blob || typeof blob.slice !== 'function') return null;
+      var mime = String(blob.type || '').toLowerCase();
+      if (mime && mime !== 'image/jpeg' && mime !== 'image/jpg') return null;
+      var head = new Uint8Array(await blob.slice(0, 131072).arrayBuffer());
+      if (head.length < 4 || head[0] !== 0xFF || head[1] !== 0xD8) return null;
+      var off = 2;
+      while (off + 4 <= head.length) {
+        if (head[off] !== 0xFF) break;
+        var marker = head[off + 1];
+        if (marker === 0xDA || marker === 0xD9) break;
+        var len = (head[off + 2] << 8) | head[off + 3];
+        if (len < 2) break;
+        if (marker === 0xE1 && len >= 16) {
+          var p = off + 4;
+          if (head[p] === 0x45 && head[p + 1] === 0x78 && head[p + 2] === 0x69 && head[p + 3] === 0x66 && head[p + 4] === 0 && head[p + 5] === 0) {
+            return parseExifTiff(head, p + 6, Math.min(head.length, off + 2 + len));
+          }
+        }
+        off += 2 + len;
+      }
+    } catch (e) { /* ignore */ }
     return null;
   }
 
@@ -639,17 +774,17 @@
     return c.getFullYear() + '-' + pad2(c.getMonth() + 1) + '-' + pad2(c.getDate());
   }
 
-  // Real shoot date priority: valid taken_at/EXIF -> date parsed from the filename -> upload date.
-  // A taken_date that is merely the upload day (how Telegram channel posts are stamped) does not
-  // hide a real date in the filename.
+  // Real shoot date priority: a taken_at that is not merely the upload day -> date parsed from the
+  // filename -> upload date. A taken_date that is just the upload day (how older uploads and
+  // Telegram channel posts were stamped) does not hide a real date in the filename.
   function dateKey(p) {
     if (!p) return new Date().toISOString().slice(0, 10);
     var taken = p.takenDate && /^\d{4}-\d{2}-\d{2}/.test(p.takenDate) ? p.takenDate.slice(0, 10) : null;
     var fromName = extractDateFromFilename(p.filename);
     var uploaded = uploadDateKey(p);
-    if (fromName && fromName !== uploaded && (!taken || taken === uploaded)) return fromName;
-    if (taken) return taken;
+    if (taken && taken !== uploaded) return taken;
     if (fromName) return fromName;
+    if (taken) return taken;
     return uploaded;
   }
 
@@ -827,14 +962,19 @@
   function renderAll() {
     $$('.seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
     syncCalendarSeg();
+    syncSortSeg();
     if (state.status && state.status.authenticated && !$('#screen-app').hidden) {
       renderAlbumsNav();
       updateHeader();
       if (!state.loading) renderGallery();
       renderTray();
       if (!$('#lightbox').hidden) renderLightbox();
+      if (state.selecting) {
+        syncSelectionUi();
+        if (!$('#select-album-picker').hidden) renderSelectAlbumPicker();
+      }
       var v = $('#set-version');
-      if (v) v.textContent = 'v' + (state.status.version || '1.0.0');
+      if (v) v.textContent = 'v' + (state.status.version || '2.10.0');
     }
     if (!$('#screen-wizard').hidden) renderWizard();
   }
@@ -1741,6 +1881,7 @@
 
   async function loadPhotos(reset) {
     if (state.loading && !reset) return;
+    if (reset && state.selecting) exitSelectionMode();
     state.loading = true;
     var seq = ++state.reqSeq;
     if (reset) {
@@ -1758,6 +1899,7 @@
       state.total = typeof data.total === 'number' ? data.total : incoming.length;
       applyMonthMeta(data);
       state.photos = reset ? incoming : state.photos.concat(incoming);
+      resortPhotos();
       state.loading = false;
       renderGallery();
     } catch (err) {
@@ -1857,7 +1999,9 @@
     } else {
       media = '<div class="doc-tile"><svg class="ico"><use href="#i-folder"/></svg><span>' + esc(extLabel(p)) + '</span></div>';
     }
-    return '<article class="card' + (hovered ? ' is-stack' : '') + (extraClass ? ' ' + extraClass : '') + '" data-id="' + p.id + '">' +
+    var isSel = state.selecting && !!state.selected[p.id];
+    return '<article class="card' + (hovered ? ' is-stack' : '') + (extraClass ? ' ' + extraClass : '') + (isSel ? ' selected' : '') + '" data-id="' + p.id + '"' + (state.selecting ? ' aria-selected="' + (isSel ? 'true' : 'false') + '"' : '') + '>' +
+      '<span class="card-check" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>' +
       '<div class="card-media' + (image ? ' is-loading' : '') + '" data-action="open-photo">' + media +
         (hovered
           ? '<button class="card-stack-badge" type="button" data-action="open-stack" data-count="' + stack.count + '" title="' + esc(t('stackBadgeTitle', { n: stack.count })) + '" aria-label="' + esc(t('stackBadgeLabel', { n: stack.count })) + '">' +
@@ -2545,7 +2689,7 @@
     var map = {};
     var order = [];
     photos.forEach(function (p) {
-      var k = dateKey(p);
+      var k = sortDateKey(p);
       if (v !== 'date') k = k.slice(0, 7);
       if (!map[k]) { map[k] = []; order.push(k); }
       map[k].push(p);
@@ -2575,7 +2719,7 @@
     var gallery = $('#gallery');
     if (!gallery) return;
     var v = effectiveView();
-    gallery.className = 'gallery layout-' + state.layout + (suppressCardAnim ? ' no-anim' : '');
+    gallery.className = 'gallery layout-' + state.layout + (suppressCardAnim ? ' no-anim' : '') + (state.selecting ? ' selecting' : '');
     updateHeader();
     if (!state.photos.length) {
       var html;
@@ -2619,6 +2763,7 @@
     markLoadedMedia(gallery);
     positionDeckTabPill(gallery);
     if (monthly && out) restoreExpandedDeck(); else resetClotheslineState();
+    if (state.selecting) syncSelectionUi();
     var more = $('#load-more');
     if (more) more.hidden = !(state.photos.length < state.total);
   }
@@ -3323,7 +3468,7 @@
     var s = state.status || {};
     $('#set-bot').textContent = s.botUsername ? '@' + s.botUsername : '—';
     $('#set-channel').textContent = s.channelTitle ? (s.channelTitle + (s.channelId ? ' · ' + s.channelId : '')) : '—';
-    $('#set-version').textContent = 'v' + (s.version || '1.0.0');
+    $('#set-version').textContent = 'v' + (s.version || '2.10.0');
     hideResult('#set-test-result');
     hideResult('#set-pw-result');
     hideResult('#set-import-result');
@@ -3801,18 +3946,251 @@
     return true;
   }
 
+  // ---------------------------------------------------------------------------
+  // Gallery sort (v2.10): 'date' = real shoot date, 'upload' = added/created_at
+  // ---------------------------------------------------------------------------
+  function uploadTs(p) {
+    var t = Date.parse(p && p.createdAt ? p.createdAt : '');
+    return isNaN(t) ? 0 : t;
+  }
+
+  // The date used for ordering and month/day grouping: shoot date in 'date' mode,
+  // upload date in 'upload' mode.
+  function sortDateKey(p) {
+    return state.sort === 'upload' ? uploadDateKey(p) : dateKey(p);
+  }
+
+  function syncSortSeg() {
+    $$('[data-sort]').forEach(function (b) {
+      var on = b.getAttribute('data-sort') === state.sort;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function setSort(sort) {
+    var next = sort === 'upload' ? 'upload' : 'date';
+    if (next === state.sort) return;
+    state.sort = next;
+    try { localStorage.setItem(SORT_KEY, state.sort); } catch (e) { /* ignore */ }
+    syncSortSeg();
+    resortPhotos();
+    renderGallery();
+  }
+
   function resortPhotos() {
-    var byAdded = !state.query && state.view === 'recent';
+    var byAdded = state.sort === 'upload' || (!state.query && state.view === 'recent');
     state.photos.sort(function (a, b) {
       if (byAdded) {
-        var ca = String(a.createdAt || ''), cb = String(b.createdAt || '');
-        if (ca !== cb) return ca < cb ? 1 : -1;
+        var ca = uploadTs(a), cb = uploadTs(b);
+        if (ca !== cb) return cb - ca;
         return b.id - a.id;
       }
       var da = dateKey(a), db = dateKey(b);
       if (da !== db) return da < db ? 1 : -1;
       return b.id - a.id;
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Multi-select mode (v2.10): long-press (touch) / right-click (mouse) on a
+  // photo card → select several, then Move to Album or Delete from the floating bar.
+  // ---------------------------------------------------------------------------
+  var selectionUi = { suppressClickUntil: 0 };
+
+  function selectedIds() {
+    return Object.keys(state.selected).map(Number).filter(function (id) { return id > 0 && state.selected[id]; });
+  }
+
+  function selectedCount() { return selectedIds().length; }
+
+  function syncSelectionUi() {
+    var gallery = $('#gallery');
+    if (gallery) {
+      gallery.classList.toggle('selecting', !!state.selecting);
+      $$('.card', gallery).forEach(function (c) {
+        var id = Number(c.getAttribute('data-id'));
+        var on = !!state.selected[id];
+        c.classList.toggle('selected', on);
+        if (state.selecting) c.setAttribute('aria-selected', on ? 'true' : 'false');
+        else c.removeAttribute('aria-selected');
+      });
+    }
+    var bar = $('#select-bar');
+    if (!bar) return;
+    var n = selectedCount();
+    var countEl = $('#select-count');
+    if (countEl) countEl.textContent = t('selectedCount', { n: fmtNum(n) });
+    if (state.selecting && n > 0) {
+      if (bar.hidden) {
+        bar.hidden = false;
+        bar.classList.remove('is-open');
+        void bar.offsetWidth;
+        requestAnimationFrame(function () { bar.classList.add('is-open'); });
+      }
+      document.body.classList.add('selection-mode');
+    } else {
+      bar.classList.remove('is-open');
+      bar.hidden = true;
+      document.body.classList.remove('selection-mode');
+      closeSelectAlbumPicker();
+    }
+  }
+
+  function enterSelectionMode(withId) {
+    if (state.selecting) return;
+    state.selecting = true;
+    state.selected = {};
+    if (withId) state.selected[Number(withId)] = true;
+    syncSelectionUi();
+  }
+
+  function exitSelectionMode() {
+    if (!state.selecting) return;
+    state.selecting = false;
+    state.selected = {};
+    state.selectBusy = false;
+    closeSelectAlbumPicker();
+    setBulkBusy(false);
+    syncSelectionUi();
+  }
+
+  function toggleSelected(id) {
+    id = Number(id);
+    if (!id) return;
+    if (state.selected[id]) delete state.selected[id];
+    else state.selected[id] = true;
+    if (!selectedCount()) { exitSelectionMode(); return; }
+    syncSelectionUi();
+    if (!$('#select-album-picker').hidden) renderSelectAlbumPicker();
+  }
+
+  function setBulkBusy(busy) {
+    var bar = $('#select-bar');
+    if (bar) bar.classList.toggle('is-busy', !!busy);
+    ['#sel-move', '#sel-delete', '#sel-cancel'].forEach(function (sel) {
+      var b = $(sel);
+      if (b) b.disabled = !!busy;
+    });
+    $$('#select-album-list .move-option').forEach(function (b) { b.disabled = !!busy; });
+  }
+
+  function closeSelectAlbumPicker() {
+    var picker = $('#select-album-picker');
+    if (picker) picker.hidden = true;
+    var btn = $('#sel-move');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderSelectAlbumPicker() {
+    var list = $('#select-album-list');
+    if (!list) return;
+    var ids = selectedIds();
+    var html = '<button class="move-option select-album-opt" type="button" data-bulk-album="">' +
+      '<span class="move-emoji" aria-hidden="true">🖼️</span>' +
+      '<span class="move-name">' + esc(t('uploadNoAlbum')) + '</span>' +
+    '</button>';
+    if (!state.albums.length) html += '<div class="move-empty">' + esc(t('moveNoAlbums')) + '</div>';
+    state.albums.forEach(function (a) {
+      var allIn = ids.length > 0 && ids.every(function (id) { var p = findPhoto(id); return p && p.albumId === a.id; });
+      html += '<button class="move-option select-album-opt' + (allIn ? ' is-current' : '') + '" type="button" data-bulk-album="' + a.id + '">' +
+        '<span class="move-emoji" aria-hidden="true">' + esc(a.icon || '📁') + '</span>' +
+        '<span class="move-name" dir="auto">' + esc(albumName(a)) + '</span>' +
+        '<span class="move-count">' + esc(fmtNum(a.count || 0)) + '</span>' +
+        (allIn ? '<svg class="ico ico-check"><use href="#i-check"/></svg>' : '') +
+      '</button>';
+    });
+    list.innerHTML = html;
+  }
+
+  function toggleSelectAlbumPicker() {
+    var picker = $('#select-album-picker');
+    if (!picker) return;
+    if (picker.hidden) {
+      renderSelectAlbumPicker();
+      picker.hidden = false;
+      var btn = $('#sel-move');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    } else {
+      closeSelectAlbumPicker();
+    }
+  }
+
+  async function bulkMoveSelected(albumValue) {
+    if (state.selectBusy) return;
+    var ids = selectedIds();
+    if (!ids.length) return;
+    var target = (albumValue === '' || albumValue == null) ? null : Number(albumValue);
+    if (albumValue !== '' && albumValue != null && !isFinite(target)) return;
+    state.selectBusy = true;
+    setBulkBusy(true);
+    var okCount = 0, failCount = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var p = findPhoto(ids[i]);
+      if (!p) { failCount++; continue; }
+      if ((p.albumId == null ? null : p.albumId) === target) { okCount++; continue; }
+      try {
+        var res = await api('/api/photos/' + p.id, { method: 'PATCH', body: { albumId: target } });
+        mergePhoto(res && res.photo ? res.photo : { id: p.id, albumId: target });
+        okCount++;
+      } catch (err) {
+        failCount++;
+      }
+    }
+    state.selectBusy = false;
+    state.selecting = false;
+    state.selected = {};
+    closeSelectAlbumPicker();
+    setBulkBusy(false);
+    syncSelectionUi();
+    try { await loadAlbums(); } catch (e) { /* ignore */ }
+    await loadPhotos(true);
+    if (failCount === 0) {
+      if (target == null) toast(okCount === 1 ? t('bulkRemovedOkOne') : t('bulkRemovedOk', { n: fmtNum(okCount) }), 'ok');
+      else toast(okCount === 1 ? t('bulkMovedOkOne', { album: albumLabelById(target) }) : t('bulkMovedOk', { n: fmtNum(okCount), album: albumLabelById(target) }), 'ok');
+    } else if (okCount > 0) {
+      toast(t('bulkMovedPartial', { ok: fmtNum(okCount), failed: fmtNum(failCount) }), 'err');
+    } else {
+      toast(t('bulkMovedPartial', { ok: fmtNum(0), failed: fmtNum(failCount) }), 'err');
+    }
+  }
+
+  async function bulkDeleteSelected() {
+    if (state.selectBusy) return;
+    var ids = selectedIds();
+    if (!ids.length) return;
+    var n = ids.length;
+    var ok = await askConfirm(
+      n === 1 ? t('bulkDeleteTitleOne') : t('bulkDeleteTitle', { n: fmtNum(n) }),
+      n === 1 ? t('bulkDeleteTextOne') : t('bulkDeleteText'),
+      t('deleteBtn')
+    );
+    if (!ok) return;
+    state.selectBusy = true;
+    setBulkBusy(true);
+    var doneCount = 0, failCount = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var pid = ids[i];
+      try {
+        await api('/api/photos/' + pid, { method: 'DELETE' });
+        state.photos = state.photos.filter(function (x) { return x.id !== pid; });
+        state.lightboxList = state.lightboxList.filter(function (x) { return x.id !== pid; });
+        doneCount++;
+      } catch (err) {
+        failCount++;
+      }
+    }
+    state.total = Math.max(0, state.total - doneCount);
+    state.selectBusy = false;
+    state.selecting = false;
+    state.selected = {};
+    closeSelectAlbumPicker();
+    setBulkBusy(false);
+    syncSelectionUi();
+    try { await loadAlbums(); } catch (e) { /* ignore */ }
+    await loadPhotos(true);
+    if (failCount === 0) toast(doneCount === 1 ? t('bulkDeletedOkOne') : t('bulkDeletedOk', { n: fmtNum(doneCount) }), 'ok');
+    else toast(t('bulkDeletedPartial', { ok: fmtNum(doneCount), failed: fmtNum(failCount) }), 'err');
   }
 
   // -------------------------------------------------------------------------
@@ -4060,10 +4438,12 @@
     var fd = new FormData();
     fd.append('files', uploadBlob, uploadName);
     if (albumId != null) fd.append('albumId', String(albumId));
+    var takenFromName = extractDateFromFilename(file.name);
+    var takenFromExif = takenFromName ? null : await readExifDate(uploadBlob);
     fd.append('meta', JSON.stringify([{
       width: dims ? dims.width : null,
       height: dims ? dims.height : null,
-      takenDate: extractDateFromFilename(file.name) || dateFromTimestamp(file.lastModified)
+      takenDate: takenFromName || takenFromExif || dateFromTimestamp(file.lastModified)
     }]));
     try {
       var data = await xhrUpload('/api/photos/upload', fd, function (pct) {
@@ -4197,7 +4577,7 @@
     try { localStorage.setItem(LAYOUT_KEY, state.layout); } catch (e) { /* ignore */ }
     $$('.seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
     var g = $('#gallery');
-    if (g) g.className = 'gallery layout-' + state.layout;
+    if (g) g.className = 'gallery layout-' + state.layout + (state.selecting ? ' selecting' : '');
   }
 
   // -------------------------------------------------------------------------
@@ -4241,6 +4621,11 @@
     // Layout toggle
     $$('.seg-btn').forEach(function (btn) {
       btn.addEventListener('click', function () { setLayout(btn.getAttribute('data-layout')); });
+    });
+
+    // Sort toggle (Date / Upload)
+    $$('[data-sort]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setSort(btn.getAttribute('data-sort')); });
     });
 
     // Load more
@@ -4335,8 +4720,63 @@
       }
     }, true);
 
+    // Multi-select: right-click (mouse) / long-press ~350ms (touch) on a photo card
+    var selPress = { timer: null, x: 0, y: 0, card: null };
+    function cancelSelPress() {
+      if (selPress.timer) { clearTimeout(selPress.timer); selPress.timer = null; }
+      selPress.card = null;
+    }
+    $('#gallery').addEventListener('pointerdown', function (e) {
+      if (state.selecting || state.selectBusy) return;
+      if (e.pointerType === 'mouse') return;
+      if (e.isPrimary === false) return;
+      var card = e.target && e.target.closest ? e.target.closest('.card') : null;
+      if (!card) return;
+      cancelSelPress();
+      selPress.x = e.clientX; selPress.y = e.clientY; selPress.card = card;
+      selPress.timer = setTimeout(function () {
+        selPress.timer = null;
+        var c = selPress.card;
+        selPress.card = null;
+        if (!c || state.selecting) return;
+        selectionUi.suppressClickUntil = Date.now() + 700;
+        var id = Number(c.getAttribute('data-id'));
+        if (!id) return;
+        enterSelectionMode(id);
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* ignore */ }
+      }, 350);
+    });
+    $('#gallery').addEventListener('pointermove', function (e) {
+      if (!selPress.timer) return;
+      if (Math.abs(e.clientX - selPress.x) > 9 || Math.abs(e.clientY - selPress.y) > 9) cancelSelPress();
+    }, { passive: true });
+    $('#gallery').addEventListener('pointerup', cancelSelPress);
+    $('#gallery').addEventListener('pointercancel', cancelSelPress);
+    window.addEventListener('scroll', function () { if (selPress.timer) cancelSelPress(); }, { passive: true });
+    $('#gallery').addEventListener('contextmenu', function (e) {
+      var card = e.target && e.target.closest ? e.target.closest('.card') : null;
+      if (!card) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (state.selectBusy) return;
+      if (Date.now() < selectionUi.suppressClickUntil) return;
+      var id = Number(card.getAttribute('data-id'));
+      if (!id) return;
+      if (!state.selecting) enterSelectionMode(id);
+      else toggleSelected(id);
+    });
+
     // Month heading: inline label editor + pin toggle (delegated, headers are re-rendered)
     $('#gallery').addEventListener('click', function (e) {
+      if (state.selecting) {
+        e.preventDefault();
+        e.stopPropagation();
+        var selCard = e.target && e.target.closest ? e.target.closest('.card') : null;
+        if (!selCard || state.selectBusy) return;
+        if (Date.now() < selectionUi.suppressClickUntil) return;
+        toggleSelected(Number(selCard.getAttribute('data-id')));
+        return;
+      }
       var el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
       if (!el) return;
       var action = el.getAttribute('data-action');
@@ -4552,6 +4992,35 @@
       renderSwatchRow();
     });
 
+    // Multi-select floating action bar + album picker
+    $('#sel-move').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSelectAlbumPicker();
+    });
+    $('#sel-delete').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      bulkDeleteSelected();
+    });
+    $('#sel-cancel').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      exitSelectionMode();
+    });
+    $('#select-picker-close').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSelectAlbumPicker();
+    });
+    $('#select-album-list').addEventListener('click', function (e) {
+      var opt = e.target && e.target.closest ? e.target.closest('[data-bulk-album]') : null;
+      if (!opt || opt.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      bulkMoveSelected(opt.getAttribute('data-bulk-album'));
+    });
+
     // Confirm modal
     $('#confirm-ok').addEventListener('click', function () { resolveConfirm(true); });
     $('#confirm-cancel').addEventListener('click', function () { resolveConfirm(false); });
@@ -4573,6 +5042,12 @@
     document.addEventListener('click', function (e) {
       var target = e.target;
       if (!target || !target.closest) return;
+
+      // Clicking anywhere outside an open select-mode album picker closes it
+      var pickerEl = $('#select-album-picker');
+      if (pickerEl && !pickerEl.hidden && !target.closest('#select-album-picker') && !target.closest('#sel-move')) {
+        closeSelectAlbumPicker();
+      }
 
       var closeBtn = target.closest('[data-close-modal]');
       if (closeBtn) {
@@ -4696,6 +5171,10 @@
         else if (!$('#upload-modal').hidden) $('#upload-modal').hidden = true;
         else if (!$('#settings-modal').hidden) { $('#settings-modal').hidden = true; updateMobileNav(); }
         else if (!$('#move-popover').hidden) closeMovePopover();
+        else if (state.selecting) {
+          if (!$('#select-album-picker').hidden) closeSelectAlbumPicker();
+          else exitSelectionMode();
+        }
         else if (state.expandedDeck) closeClothesline();
         else closeSidebar();
       }
@@ -4736,17 +5215,19 @@
   }
 
   function initPrefs() {
-    var storedLang = null, storedTheme = null, storedLayout = null, storedCalendar = null;
+    var storedLang = null, storedTheme = null, storedLayout = null, storedCalendar = null, storedSort = null;
     try {
       storedLang = localStorage.getItem(LANG_KEY);
       storedTheme = localStorage.getItem(THEME_KEY);
       storedLayout = localStorage.getItem(LAYOUT_KEY);
       storedCalendar = localStorage.getItem(CALENDAR_KEY);
+      storedSort = localStorage.getItem(SORT_KEY);
     } catch (e) { /* ignore */ }
     var nav = (navigator.language || 'en').toLowerCase();
     state.lang = storedLang || (nav.indexOf('fa') === 0 ? 'fa' : 'en');
     state.layout = storedLayout === 'grid' ? 'grid' : 'masonry';
     state.calendar = storedCalendar === 'shamsi' ? 'shamsi' : 'gregorian';
+    state.sort = storedSort === 'upload' ? 'upload' : 'date';
     var prefersDark = false;
     try { prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e2) { prefersDark = false; }
     state.theme = storedTheme || (prefersDark ? 'dark' : 'light');
@@ -4755,7 +5236,7 @@
   }
 
   // Expose a tiny debug handle (no secrets, read-only helpers)
-  window.MoriAlbum = { state: state, refreshStatus: refreshStatus, extractDateFromFilename: extractDateFromFilename, photoDate: photoDate, dateKey: dateKey, formatShortDate: formatShortDate, formatLongDate: formatLongDate };
+  window.MoriAlbum = { state: state, refreshStatus: refreshStatus, extractDateFromFilename: extractDateFromFilename, readExifDate: readExifDate, photoDate: photoDate, dateKey: dateKey, sortDateKey: sortDateKey, formatShortDate: formatShortDate, formatLongDate: formatLongDate };
 
   function boot() {
     if (!location.pathname.endsWith('.html') && location.pathname !== '/' && location.pathname !== '') {

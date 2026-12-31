@@ -17,7 +17,7 @@ const PBKDF2_ITERATIONS = 100000;
 const COOKIE_NAME = 'mori_session';
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCK_SECONDS = 300;
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.10.0';
 
 const DEFAULT_ALBUMS = [
   { name: 'Travel', nameFa: 'سفرها', icon: '🌄', color: '#0ea5e9' },
@@ -129,14 +129,24 @@ function normalizeRotationStored(value) {
   return ((Math.round(n / 90) * 90) % 360 + 360) % 360;
 }
 
-// Real shoot date hidden in camera / phone filenames:
-//   2025_05_14_20_40_42_IMG_5187.HEIC -> 2025-05-14
-//   IMG_20240310_120000.jpg           -> 2024-03-10
-//   Screenshot 2025-05-14 at 10.20    -> 2025-05-14
-// Invalid dates (month 13, Feb 30, year out of range, plain IMG_1234.JPG) return null.
+// Real shoot date hidden in camera / phone / messenger filenames (v2.10):
+//   2025_05_14_20_40_42_IMG_5187.HEIC  -> 2025-05-14  (year-first, any separator)
+//   2025-05-14 20.40.42.jpg            -> 2025-05-14
+//   Screenshot_2025-05-14-20-40-42.png -> 2025-05-14
+//   photo_2025-05-14_20-40-42.jpg      -> 2025-05-14
+//   IMG_20250514_204042.jpg            -> 2025-05-14  (iPhone / Android compact)
+//   VID_20250514_204042.mp4            -> 2025-05-14
+//   PXL_20250514_204042123.jpg         -> 2025-05-14  (Pixel)
+//   IMG-20250514-WA0001.jpg            -> 2025-05-14  (WhatsApp)
+//   20250514_204042.jpg                -> 2025-05-14  (compact, no prefix)
+//   photo_12@14-05-2025_20-40-42.jpg   -> 2025-05-14  (Telegram export DD-MM-YYYY)
+// Invalid dates (month 13, Feb 30, year outside 2000-2035, plain IMG_1234.JPG) return null.
+const DATE_MIN_YEAR = 2000;
+const DATE_MAX_YEAR = 2035;
+
 function validYmd(year, month, day) {
   const y = Number(year), m = Number(month), d = Number(day);
-  if (!(y >= 1995 && y <= new Date().getFullYear() + 1)) return null;
+  if (!(y >= DATE_MIN_YEAR && y <= DATE_MAX_YEAR)) return null;
   if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
@@ -146,12 +156,24 @@ function validYmd(year, month, day) {
 function extractDateFromFilename(filename) {
   const name = String(filename == null ? '' : filename).split(/[\\/]/).pop();
   if (!name) return null;
-  let m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
-  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
-  m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
-  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  let m, v;
+  // 1) Year first: YYYY-MM-DD / YYYY_MM_DD / YYYY.MM.DD (optionally followed by a time)
+  m = /(?:^|[^0-9])(\d{4})[-_.](\d{2})[-_.](\d{2})(?:[^0-9]|$)/.exec(name);
+  if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  // 2) Camera / phone / messenger prefix + compact YYYYMMDD: IMG_20250514, VID_..., PXL_..., IMG-20250514-WA0001
+  m = /(?:^|[^a-z0-9])(?:img|vid|dsc|dscn|pxl|photo|mvimg|screenshot|screen|wx_camera|telegram|signal)[-_ ]?(\d{4})(\d{2})(\d{2})/i.exec(name);
+  if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  // 3) Anywhere compact YYYYMMDD bounded by non-digits: 20250514_204042.jpg
   m = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(?:[^0-9]|$)/.exec(name);
-  if (m) { const v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  if (m) { v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+  // 4) Day/month first with the year at the end: 14-05-2025 (Telegram export), 14.05.2025, 05-14-2025
+  m = /(?:^|[^0-9])(\d{1,2})([-_.])(\d{1,2})\2(\d{4})(?:[^0-9]|$)/.exec(name);
+  if (m) {
+    v = validYmd(m[4], m[3], m[1]); // DD-MM-YYYY (Telegram exports)
+    if (v) return v;
+    v = validYmd(m[4], m[1], m[3]); // MM-DD-YYYY fallback
+    if (v) return v;
+  }
   return null;
 }
 
@@ -675,6 +697,16 @@ function parseTags(tagsJson) {
   }
 }
 
+function effectiveTakenDate(row) {
+  const taken = row.taken_date && /^\d{4}-\d{2}-\d{2}/.test(row.taken_date) ? String(row.taken_date).slice(0, 10) : null;
+  const fromName = extractDateFromFilename(row.filename);
+  const uploaded = String(row.created_at || '').slice(0, 10) || null;
+  if (taken && taken !== uploaded) return taken;
+  if (fromName) return fromName;
+  if (taken) return taken;
+  return uploaded;
+}
+
 function mapPhoto(row) {
   return {
     id: row.id,
@@ -687,7 +719,7 @@ function mapPhoto(row) {
     tags: parseTags(row.tags_json),
     isFavorite: !!row.is_favorite,
     caption: row.caption && row.caption.indexOf('__group__:') === 0 ? '' : (row.caption || ''),
-    takenDate: row.taken_date || null,
+    takenDate: effectiveTakenDate(row),
     rotation: normalizeRotationStored(row.rotation),
     createdAt: row.created_at
   };
@@ -1201,7 +1233,7 @@ async function handleUploadPhoto(request, env) {
     if (width <= 0 || width > 100000) width = null;
     if (height <= 0 || height > 100000) height = null;
     let takenDate = typeof meta.takenDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.takenDate) && !isNaN(Date.parse(meta.takenDate)) ? meta.takenDate : null;
-    if (!takenDate) takenDate = new Date().toISOString().slice(0, 10);
+    if (!takenDate) takenDate = extractDateFromFilename(originalName) || new Date().toISOString().slice(0, 10);
 
     const caption = (captionInput || originalName).slice(0, MAX_CAPTION_LEN);
     let sent;
@@ -1939,7 +1971,7 @@ async function routeApi(request, env) {
   return json({ error: 'Not found' }, { status: 404 });
 }
 
-export { handlePhotoFile, extractDateFromFilename, normalizeRotationInput };
+export { handlePhotoFile, extractDateFromFilename, effectiveTakenDate, normalizeRotationInput };
 
 export default {
   async fetch(request, env) {

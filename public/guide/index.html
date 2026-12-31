@@ -700,6 +700,10 @@ html[dir="rtl"] .flip { transform: scaleX(-1); }
         <span class="tag" data-i18n="s1tag">تنظیمات کلادفلر</span>
         <h2 data-i18n="s1title">مرحله ۱: تنظیمات کلادفلر و ریپوی خصوصی</h2>
         <div class="body" data-i18n="s1body"></div>
+        <div class="callout good" id="worker-name-note">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.6 2.6L16 9.4"/></svg>
+          <span data-i18n="s1note"></span>
+        </div>
         <div class="actions">
           <a class="linkbtn" href="https://github.com/signup" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
           <a class="linkbtn" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare <span class="ext">↗</span></a>
@@ -1063,11 +1067,12 @@ html[dir="rtl"] .flip { transform: scaleX(-1); }
       s1tag: 'تنظیمات کلادفلر',
       s1title: 'مرحله ۱: تنظیمات کلادفلر و ریپوی خصوصی',
       s1body: '<p>۱. روی دکمه <b>Deploy to Cloudflare</b> بزن، با گیت‌هاب وارد شو و ریپوی خصوصی <code>imoments</code> را بساز.</p><p>۲. تیک <code>Create private Git repository</code> را بزن؛ نام پروژه <code>imoments</code> و دیتابیس <code>imoments-db</code> خودکار پر می‌شوند.</p>',
+      s1note: '<b>نکته خوش‌قدمی:</b> اگر اسم Cloudflare Worker را <code>imoments</code> بگذاری، آدرس تمیز و ساده اپ تو می‌شود <code dir="ltr">https://imoments.&lt;subdomain&gt;.workers.dev</code> — همین <code>&lt;subdomain&gt;</code> که کلادفلر به حسابت می‌دهد.',
       s1warn: '<b>از منوی <code>Import</code> کلادفلر نروید!</b> مستقیم همین دکمه آبی <b>Deploy to Cloudflare</b> را بزنید تا ریپوی اشتباهی انتخاب نشود.',
 
       s2tag: 'تنظیمات کلادفلر',
       s2title: 'مرحله ۲: فعال‌سازی دامنه ورکر',
-      s2body: '<p>۱. در صفحه تنظیمات ورکر، کلید وضعیت <code>Worker URL</code> را روشن (ON) کنید.</p><p>۲. مطمئن شوید آدرس <code>Production</code> فعال و در دسترس است.</p>',
+      s2body: '<p>۱. در صفحه تنظیمات ورکر، کلید وضعیت <code>Worker URL</code> را روشن (ON) کنید.</p><p>۲. مطمئن شوید آدرس <code>Production</code> (مثل <code dir="ltr">https://imoments.&lt;subdomain&gt;.workers.dev</code>) فعال و در دسترس است.</p>',
       s2warn: 'روی اکانت‌های جدید کلادفلر بعد از سبز شدن <code>Deploy</code>، عبارت <code>No URLs enabled</code> نشان داده می‌شود — سوییچ بالایی (<code>Production</code>) را روشن کنید!',
 
       s3tag: 'ربات تلگرام',
@@ -1100,11 +1105,12 @@ html[dir="rtl"] .flip { transform: scaleX(-1); }
       s1tag: 'Cloudflare setup',
       s1title: 'Step 1: Cloudflare + GitHub Setup &amp; Deploy',
       s1body: '<p>1. Tap <b>Deploy to Cloudflare</b>, sign in to GitHub, and create the private repo <code>imoments</code>.</p><p>2. Tick <code>Create private Git repository</code>; Project name <code>imoments</code> and D1 database <code>imoments-db</code> fill in automatically.</p>',
+      s1note: '<b>Nice to know:</b> if you name your Cloudflare Worker <code>imoments</code>, your clean app URL becomes <code dir="ltr">https://imoments.&lt;subdomain&gt;.workers.dev</code> — where <code>&lt;subdomain&gt;</code> is the subdomain Cloudflare gives your account.',
       s1warn: '<b>Don\'t use Cloudflare\'s <code>Import</code> menu!</b> Tap the blue <b>Deploy to Cloudflare</b> button directly so the wrong repo isn\'t selected.',
 
       s2tag: 'Cloudflare settings',
       s2title: 'Step 2: Enable the Worker URL',
-      s2body: '<p>1. On the Worker\'s settings page, switch the <code>Worker URL</code> status toggle ON.</p><p>2. Make sure the <code>Production</code> address is enabled and reachable.</p>',
+      s2body: '<p>1. On the Worker\'s settings page, switch the <code>Worker URL</code> status toggle ON.</p><p>2. Make sure the <code>Production</code> address (e.g. <code dir="ltr">https://imoments.&lt;subdomain&gt;.workers.dev</code>) is enabled and reachable.</p>',
       s2warn: 'On newer Cloudflare accounts, after <code>Deploy</code> turns green you\'ll see <code>No URLs enabled</code> — turn on the top (<code>Production</code>) switch!',
 
       s3tag: 'Telegram bot',
